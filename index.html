@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RanchoPlan">
+<title>RanchoPlan — Farm Hotel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:#0f1a0a;color:#e8ead4;font-family:Georgia,serif;overscroll-behavior:none}
+input,button,textarea{-webkit-appearance:none;font-family:inherit}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.safe-top{padding-top:env(safe-area-inset-top,0px)}
+.safe-bot{padding-bottom:env(safe-area-inset-bottom,0px)}
+.fin{animation:fadeIn .35s ease forwards}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback}=React;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PROGRAMA FARM HOTEL — OWNER OPERATOR
+// Modelo: Casa principal owner + 3-4 cabañas huéspedes + B&B mixto
+// ═══════════════════════════════════════════════════════════════════════════
+
+const CIRCUITS=[
+  {id:"llegada",      label:"Llegada",       color:"#D4A853",icon:"🚗", desc:"Primera impresión y bienvenida"},
+  {id:"owner",        label:"Tu Casa",       color:"#3498DB",icon:"🏡", desc:"Residencia privada del owner"},
+  {id:"huespedes",    label:"Cabañas",       color:"#9B59B6",icon:"🛖", desc:"3-4 cabañas para huéspedes"},
+  {id:"social",       label:"Área Social",   color:"#E67E22",icon:"🍽️", desc:"Barn, mesa harvest, cocina"},
+  {id:"descanso",     label:"Descanso",      color:"#2980B9",icon:"🧖", desc:"Alberca, sauna, lago, mirador"},
+  {id:"productivo",   label:"Productivo",    color:"#27AE60",icon:"🌿", desc:"Siembra, animales, experiencia"},
+  {id:"servicio",     label:"Servicio",      color:"#708090",icon:"⚙️",  desc:"Infraestructura invisible"},
+];
+
+const ZONES=[
+  // LLEGADA
+  {id:"porton",         circuit:"llegada",   icon:"🚪",color:"#D4A853",label:"Portón de acceso"},
+  {id:"avenida",        circuit:"llegada",   icon:"🛤️",color:"#C8952A",label:"Avenida de llegada"},
+  {id:"estacionamiento",circuit:"llegada",   icon:"🅿️",color:"#A07830",label:"Estacionamiento oculto"},
+  {id:"recepcion",      circuit:"llegada",   icon:"🤝",color:"#E8B84B",label:"Recepción / bienvenida"},
+  // OWNER
+  {id:"casa_owner",     circuit:"owner",     icon:"🏡",color:"#2471A3",label:"Casa principal owner"},
+  {id:"jardin_owner",   circuit:"owner",     icon:"🌺",color:"#1A5276",label:"Jardín privado owner"},
+  {id:"acceso_owner",   circuit:"owner",     icon:"🔐",color:"#154360",label:"Acceso privado owner"},
+  // CABAÑAS HUÉSPEDES
+  {id:"cabanas",        circuit:"huespedes", icon:"🛖",color:"#8E44AD",label:"Cabañas huéspedes (3-4)"},
+  {id:"terraza_cabana", circuit:"huespedes", icon:"🪑",color:"#7D3C98",label:"Terraza/deck por cabaña"},
+  {id:"sendero_cabanas",circuit:"huespedes", icon:"🥾",color:"#6C3483",label:"Sendero entre cabañas"},
+  // ÁREA SOCIAL
+  {id:"barn_eventos",   circuit:"social",    icon:"🎪",color:"#D35400",label:"Barn de eventos"},
+  {id:"mesa_harvest",   circuit:"social",    icon:"🍽️",color:"#E67E22",label:"Mesa de harvest"},
+  {id:"cocina_abierta", circuit:"social",    icon:"👨‍🍳",color:"#CA6F1E",label:"Cocina abierta / fogón"},
+  {id:"boutique",       circuit:"social",    icon:"🏪",color:"#A04000",label:"Boutique / tienda rancho"},
+  {id:"taller_queso",   circuit:"social",    icon:"🧀",color:"#C8A020",label:"Taller quesero"},
+  {id:"fogata",         circuit:"social",    icon:"🔥",color:"#E74C3C",label:"Fogata nocturna"},
+  {id:"huerto",         circuit:"social",    icon:"💐",color:"#58D68D",label:"Huerto flores y hierbas"},
+  // DESCANSO
+  {id:"lago",           circuit:"descanso",  icon:"💧",color:"#1ABC9C",label:"Lago ornamental"},
+  {id:"alberca",        circuit:"descanso",  icon:"🏊",color:"#2980B9",label:"Alberca"},
+  {id:"sauna",          circuit:"descanso",  icon:"🧖",color:"#16A085",label:"Sauna / tina exterior"},
+  {id:"mirador",        circuit:"descanso",  icon:"🔭",color:"#F5C842",label:"Mirador principal"},
+  {id:"sendero",        circuit:"descanso",  icon:"🌿",color:"#5DADE2",label:"Sendero interpretativo"},
+  // PRODUCTIVO VISIBLE
+  {id:"siembra",        circuit:"productivo",icon:"🌾",color:"#27AE60",label:"Siembra paisajística"},
+  {id:"olivar",         circuit:"productivo",icon:"🫒",color:"#1E8449",label:"Olivar / aguacatal"},
+  {id:"ordena",         circuit:"productivo",icon:"🐄",color:"#F0F0DC",label:"Ordeña visible"},
+  {id:"gallinero",      circuit:"productivo",icon:"🐓",color:"#FF8C00",label:"Gallinero experiencia"},
+  {id:"borregil",       circuit:"productivo",icon:"🐑",color:"#DEB887",label:"Borregil paisajístico"},
+  // SERVICIO OCULTO
+  {id:"bodega",         circuit:"servicio",  icon:"🏚️",color:"#708090",label:"Bodega / taller"},
+  {id:"servicios",      circuit:"servicio",  icon:"⚙️",color:"#616A6B",label:"Área técnica"},
+  {id:"compostaje",     circuit:"servicio",  icon:"♻️",color:"#6B4226",label:"Compostaje"},
+  {id:"carga",          circuit:"servicio",  icon:"🚛",color:"#5D6D7E",label:"Carga / proveedores"},
+  {id:"personal",       circuit:"servicio",  icon:"🏠",color:"#4A5568",label:"Habitación personal"},
+];
+
+const ZONE_COLORS=Object.fromEntries(ZONES.map(z=>[z.id,z.color]));
+const ZONE_ICONS=Object.fromEntries(ZONES.map(z=>[z.id,z.icon]));
+
+// Zonas sugeridas adicionales
+const SUGERIDAS=[
+  {id:"cava_queso",    icon:"🕳️",label:"Cava de maduración",    note:"Cueva semienterrada para quesos. Muy fotogénica. Atracción única en Los Altos."},
+  {id:"horno_barro",   icon:"🍞",label:"Horno de barro",         note:"Pan artesanal cada mañana para el desayuno B&B. El aroma es la experiencia."},
+  {id:"capilla",       icon:"🙏",label:"Capilla / meditación",   note:"Retiros corporativos y parejas. Espacio íntimo de silencio con vista."},
+  {id:"apicultura",    icon:"🍯",label:"Colmenas / miel propia", note:"2-4 colmenas. Miel para mesa harvest. Taller participativo premium."},
+  {id:"vivero",        icon:"🌱",label:"Vivero botánico",         note:"Propagar plantas del rancho. Taller para huéspedes. Regalar plántulas al salir."},
+  {id:"estanque",      icon:"🐟",label:"Estanque de peces",       note:"Trucha o tilapia. Pesca como experiencia. Junto al lago ornamental."},
+  {id:"cisterna_art",  icon:"🏛️",label:"Cisterna escultórica",   note:"Torre o cisterna de piedra visible — infraestructura que también es arte."},
+  {id:"helipuerto",    icon:"🚁",label:"Helipuerto",              note:"Para huéspedes VIP. 20x20m plano. Si el predio tiene el espacio."},
+];
+
+const TREE_TYPES=[{id:"mezquite",label:"Mezquite",icon:"🌳"},{id:"huizache",label:"Huizache",icon:"🌿"},{id:"encino",label:"Encino",icon:"🌲"},{id:"nopal",label:"Nopal",icon:"🌵"},{id:"aguacate",label:"Aguacate",icon:"🥑"},{id:"pino",label:"Pino",icon:"🌲"},{id:"fresno",label:"Fresno",icon:"🌳"},{id:"trueno",label:"Trueno",icon:"🌿"},{id:"palo_azul",label:"Palo Azul",icon:"🌿"},{id:"roble",label:"Roble",icon:"🌲"},{id:"otro",label:"Otro",icon:"🌱"}];
+const TREE_SIZES=[{id:"pequeño",label:"Pequeño",sub:"<3m"},{id:"mediano",label:"Mediano",sub:"3-8m"},{id:"grande",label:"Grande",sub:"8-15m"},{id:"majestuoso",label:"Majestuoso",sub:">15m"}];
+const POI_TYPES=[{id:"acceso",label:"Acceso vehicular",icon:"🚗"},{id:"agua",label:"Fuente de agua",icon:"💧"},{id:"construccion",label:"Construcción existente",icon:"🏠"},{id:"jagüey",label:"Jagüey / Represa",icon:"🌊"},{id:"arroyo",label:"Arroyo",icon:"🌀"},{id:"mirador",label:"Mirador natural",icon:"🔭"},{id:"limite",label:"Límite / colindancia",icon:"🚧"},{id:"otro",label:"Otro",icon:"📍"}];
+
+// ── UTM ─────────────────────────────────────────────────────────────────────
+function latLngToUTM(lat,lng){
+  const a=6378137,f=1/298.257223563,b=a*(1-f),e2=1-(b*b)/(a*a),k0=0.9996;
+  const zone=Math.floor((lng+180)/6)+1,lng0=(zone-1)*6-180+3;
+  const latR=lat*Math.PI/180,lngR=lng*Math.PI/180,lng0R=lng0*Math.PI/180;
+  const N=a/Math.sqrt(1-e2*Math.sin(latR)**2),T=Math.tan(latR)**2,C=e2/(1-e2)*Math.cos(latR)**2,A=Math.cos(latR)*(lngR-lng0R);
+  const e4=e2*e2,e6=e4*e2,M=a*((1-e2/4-3*e4/64-5*e6/256)*latR-(3*e2/8+3*e4/32+45*e6/1024)*Math.sin(2*latR)+(15*e4/256+45*e6/1024)*Math.sin(4*latR)-(35*e6/3072)*Math.sin(6*latR));
+  const easting=k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T**2+72*C-58*(e2/(1-e2)))*A**5/120)+500000;
+  const northing=k0*(M+N*Math.tan(latR)*(A**2/2+(5-T+9*C+4*C**2)*A**4/24+(61-58*T+T**2+600*C-330*(e2/(1-e2)))*A**6/720))+(lat<0?10000000:0);
+  return{easting:Math.round(easting),northing:Math.round(northing),zone,hem:lat>=0?"N":"S",str:`${zone}${lat>=0?"N":"S"} ${Math.round(easting)}E ${Math.round(northing)}N`};
+}
+function hav(a,b){const R=6371000,p1=a.lat*Math.PI/180,p2=b.lat*Math.PI/180,dp=(b.lat-a.lat)*Math.PI/180,dl=(b.lng-a.lng)*Math.PI/180,x=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}
+function totalDist(pts){let d=0;for(let i=1;i<pts.length;i++)d+=hav(pts[i-1],pts[i]);return d;}
+function bnds(pts){if(!pts.length)return null;const la=pts.map(p=>p.lat),ln=pts.map(p=>p.lng);return{minLat:Math.min(...la),maxLat:Math.max(...la),minLng:Math.min(...ln),maxLng:Math.max(...ln)};}
+function toCv(pt,b,W,H,p=40){const r=(v,a,z)=>a===z?.5:(v-a)/(z-a);return{x:p+r(pt.lng,b.minLng,b.maxLng)*(W-2*p),y:H-p-r(pt.lat,b.minLat,b.maxLat)*(H-2*p)};}
+function centroid(pts){if(!pts.length)return null;return{lat:pts.reduce((s,p)=>s+p.lat,0)/pts.length,lng:pts.reduce((s,p)=>s+p.lng,0)/pts.length};}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MOTOR DEM + VIEWSHED
+// ═══════════════════════════════════════════════════════════════════════════
+function buildDEM(points,COLS=24,ROWS=24){
+  const b=bnds(points);if(!b)return null;
+  const hasAlt=points.filter(p=>p.alt!=null).length>3;
+  const grid=[];
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const lat=b.minLat+(r+.5)/ROWS*(b.maxLat-b.minLat),lng=b.minLng+(c+.5)/COLS*(b.maxLng-b.minLng);
+    let elev=0;
+    if(hasAlt){let ws=0,wz=0;points.forEach(p=>{if(p.alt==null)return;const d=Math.hypot((p.lat-lat)*111320,(p.lng-lng)*111320*Math.cos(lat*Math.PI/180));if(d<0.5){wz+=p.alt;ws+=1;return;}const w=1/(d*d);wz+=w*p.alt;ws+=w;});elev=ws>0?wz/ws:0;}
+    else{let ws=0,wz=0;points.forEach((p,i)=>{if(!i)return;const d=Math.hypot((p.lat-lat)*111320,(p.lng-lng)*111320*Math.cos(lat*Math.PI/180));const dt=(p.t-points[i-1].t)/1000,sp=dt>0?hav(points[i-1],p)/dt:1.2,se=Math.max(0,((1.2-sp)/1.2)*50),w=1/Math.max(d*d,1);wz+=w*se;ws+=w;});elev=ws>0?wz/ws:0;}
+    grid.push({r,c,lat,lng,elev});
+  }
+  const ev=grid.map(g=>g.elev),minE=Math.min(...ev),maxE=Math.max(...ev);
+  grid.forEach(g=>{g.elevNorm=maxE>minE?(g.elev-minE)/(maxE-minE):0.5;});
+  return{grid,COLS,ROWS,b,hasAlt,minElev:minE,maxElev:maxE};
+}
+function computeSlopes(dem){
+  const{grid,COLS,ROWS,b}=dem,lM=111320,gM=111320*Math.cos((b.minLat+b.maxLat)/2*Math.PI/180);
+  const cH=(b.maxLat-b.minLat)/ROWS*lM,cW=(b.maxLng-b.minLng)/COLS*gM;
+  const g=(r,c)=>grid.find(x=>x.r===r&&x.c===c);
+  return grid.map(cell=>{
+    const n=g(cell.r+1,cell.c),s=g(cell.r-1,cell.c),e=g(cell.r,cell.c+1),w=g(cell.r,cell.c-1);
+    const dzdx=e&&w?(e.elev-w.elev)/(2*cW):0,dzdy=n&&s?(n.elev-s.elev)/(2*cH):0;
+    return{...cell,slope:Math.sqrt(dzdx**2+dzdy**2)*100,aspect:((Math.atan2(-dzdx,dzdy)*180/Math.PI)+360)%360};
+  });
+}
+function computeFlow(dem,sg){
+  const dirs=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]],g=(r,c)=>sg.find(x=>x.r===r&&x.c===c);
+  const fd=sg.map(cell=>{let me=cell.elev,md=null;dirs.forEach(([dr,dc])=>{const n=g(cell.r+dr,cell.c+dc);if(n&&n.elev<me){me=n.elev;md={r:cell.r+dr,c:cell.c+dc};}});return{...cell,flowTo:md};});
+  const acc=new Map();sg.forEach(c=>acc.set(`${c.r}_${c.c}`,0));
+  fd.forEach(c=>{if(!c.flowTo)return;const k=`${c.flowTo.r}_${c.flowTo.c}`;acc.set(k,(acc.get(k)||0)+1);});
+  return fd.map(c=>({...c,flowAcc:acc.get(`${c.r}_${c.c}`)||0}));
+}
+function computeSolar(grid){
+  return grid.map(c=>{const a=c.aspect;
+    let solar=c.slope<3?"plano":a>=135&&a<=225?"solar_alto":(a>=90&&a<135)||(a>225&&a<=270)?"solar_medio":a>=315||a<45?"sombra":"solar_bajo";
+    return{...c,solar};});
+}
+function computeViewshed(grid,dem,trees=[]){
+  const{COLS,ROWS}=dem,g=(r,c)=>grid.find(x=>x.r===r&&x.c===c);
+  return grid.map(cell=>{
+    const nb=[g(cell.r+1,cell.c),g(cell.r-1,cell.c),g(cell.r,cell.c+1),g(cell.r,cell.c-1),g(cell.r+2,cell.c),g(cell.r-2,cell.c),g(cell.r,cell.c+2),g(cell.r,cell.c-2)].filter(Boolean);
+    const avgN=nb.length?nb.reduce((s,n)=>s+n.elevNorm,0)/nb.length:cell.elevNorm;
+    const border=(cell.r<3||cell.r>ROWS-4||cell.c<3||cell.c>COLS-4)?0.15:0;
+    const a=cell.aspect,ob=(a>=300||a<60)?0.12:(a>=240&&a<300)?0.08:0;
+    const vs=Math.min(1,cell.elevNorm*0.5+Math.max(0,cell.elevNorm-avgN)*1.5+border+ob-(cell.flowAcc>3?0.1:0));
+    const nm=trees.some(t=>(t.size==="majestuoso"||t.size==="grande")&&Math.hypot((t.lat-cell.lat)*111320,(t.lng-cell.lng)*111320)<80);
+    return{...cell,viewScore:vs,viewQuality:vs>0.7?"panorámica":vs>0.5?"amplia":vs>0.3?"parcial":vs>0.15?"limitada":"ninguna",nearMajestic:nm};
+  });
+}
+function detectMiradores(vg){
+  const s=[...vg].sort((a,b)=>b.viewScore-a.viewScore),out=[];
+  s.forEach(c=>{if(c.viewScore<0.4||out.length>=5)return;if(!out.some(m=>Math.hypot(m.r-c.r,m.c-c.c)<3))out.push(c);});
+  return out;
+}
+
+function runFullAnalysis(points,pois=[],trees=[]){
+  if(points.length<6)return null;
+  const dem=buildDEM(points);if(!dem)return null;
+  const sl=computeSlopes(dem),fl=computeFlow(dem,sl),so=computeSolar(fl),vs=computeViewshed(so,dem,trees);
+  const{b,COLS,ROWS}=dem;
+  const lM=111320,gM=111320*Math.cos((b.minLat+b.maxLat)/2*Math.PI/180);
+  const ca=(b.maxLat-b.minLat)/ROWS*lM*(b.maxLng-b.minLng)/COLS*gM;
+  const flat=vs.filter(c=>c.slope<5),gentle=vs.filter(c=>c.slope>=5&&c.slope<15),steep=vs.filter(c=>c.slope>=15);
+  const hV=vs.filter(c=>c.viewScore>0.5),lV=vs.filter(c=>c.viewScore<0.2);
+  const sol=vs.filter(c=>c.solar==="solar_alto"||c.solar==="plano");
+  const hE=vs.filter(c=>c.elevNorm>0.65),lE=vs.filter(c=>c.elevNorm<0.3);
+  const water=vs.filter(c=>c.elevNorm<0.35&&c.flowAcc>1),hidden=vs.filter(c=>c.viewScore<0.2&&c.slope<10);
+  const slopS=vs.filter(c=>c.slope>=5&&c.slope<15&&c.solar==="solar_alto");
+  const dirOf=(lat,lng)=>{const ml=(b.minLat+b.maxLat)/2,mg=(b.minLng+b.maxLng)/2;return(lat>ml?"norte":"sur")+(lng>mg?"este":"oeste");};
+  const mkZ=(cells,id)=>{if(!cells||!cells.length)return null;const lat=cells.reduce((s,c)=>s+c.lat,0)/cells.length,lng=cells.reduce((s,c)=>s+c.lng,0)/cells.length;return{id,area_m2:Math.round(cells.length*ca),centroid:{lat,lng},utm:latLngToUTM(lat,lng),dir:dirOf(lat,lng),slopeAvg:cells.reduce((s,c)=>s+c.slope,0)/cells.length,viewScoreAvg:cells.reduce((s,c)=>s+c.viewScore,0)/cells.length};};
+
+  // Clasificar zonas del programa farm hotel
+  const zones={
+    // LLEGADA
+    porton:         mkZ(flat.slice(0,3),"porton"),
+    avenida:        mkZ(vs.filter(c=>c.slope<8&&c.viewScore<0.4).slice(0,12),"avenida"),
+    estacionamiento:mkZ(hidden.slice(0,5),"estacionamiento"),
+    recepcion:      mkZ(vs.filter(c=>c.slope<5&&c.viewScore>0.2).slice(0,4),"recepcion"),
+    // OWNER
+    casa_owner:     mkZ(hE.filter(c=>c.viewScore>0.55&&c.slope<15).slice(0,8),"casa_owner"),
+    jardin_owner:   mkZ(hE.filter(c=>c.slope<12).slice(0,5),"jardin_owner"),
+    acceso_owner:   mkZ(hidden.slice(5,9),"acceso_owner"),
+    // CABAÑAS HUÉSPEDES — zona alta separada de casa owner
+    cabanas:        mkZ(hE.filter(c=>c.viewScore>0.4&&c.slope<18&&c.elevNorm>0.5).slice(0,12),"cabanas"),
+    terraza_cabana: mkZ(hV.filter(c=>c.slope<15).slice(0,8),"terraza_cabana"),
+    sendero_cabanas:mkZ(vs.filter(c=>c.slope<20).slice(0,15),"sendero_cabanas"),
+    // ÁREA SOCIAL
+    barn_eventos:   mkZ(vs.filter(c=>c.viewScore>0.4&&c.slope<12).slice(0,8),"barn_eventos"),
+    mesa_harvest:   mkZ(vs.filter(c=>c.nearMajestic&&c.viewScore>0.3).slice(0,4)||flat.filter(c=>c.nearMajestic).slice(0,4),"mesa_harvest"),
+    cocina_abierta: mkZ(flat.filter(c=>c.viewScore>0.15).slice(0,3),"cocina_abierta"),
+    boutique:       mkZ(vs.filter(c=>c.slope<5&&c.viewScore>0.2).slice(0,4),"boutique"),
+    taller_queso:   mkZ(flat.filter(c=>c.viewScore>0.1&&c.viewScore<0.45).slice(0,4),"taller_queso"),
+    fogata:         mkZ(hV.filter(c=>c.slope<15).slice(0,3),"fogata"),
+    huerto:         mkZ(sol.filter(c=>c.slope<6).slice(0,4),"huerto"),
+    // DESCANSO
+    lago:           mkZ(water,"lago"),
+    alberca:        mkZ(hE.filter(c=>c.viewScore>0.4&&c.slope<10).slice(0,5),"alberca"),
+    sauna:          mkZ(hE.filter(c=>c.viewScore>0.35).slice(0,3),"sauna"),
+    mirador:        mkZ(hV.slice(0,3),"mirador"),
+    sendero:        mkZ(vs.filter(c=>c.slope<18).slice(0,20),"sendero"),
+    // PRODUCTIVO
+    siembra:        mkZ(sol.filter(c=>c.slope<10).slice(0,30),"siembra"),
+    olivar:         mkZ(slopS,"olivar"),
+    ordena:         mkZ(flat.filter(c=>c.viewScore>0.1&&c.viewScore<0.45).slice(0,5),"ordena"),
+    gallinero:      mkZ(flat.filter(c=>c.viewScore>0.15).slice(0,4),"gallinero"),
+    borregil:       mkZ(gentle.filter(c=>c.viewScore>0.2).slice(0,15),"borregil"),
+    // SERVICIO OCULTO
+    bodega:         mkZ(hidden.slice(9,14),"bodega"),
+    servicios:      mkZ(hidden.slice(14,18),"servicios"),
+    compostaje:     mkZ(hidden.filter(c=>c.flowAcc<2).slice(0,4),"compostaje"),
+    carga:          mkZ(hidden.slice(18,22),"carga"),
+    personal:       mkZ(hidden.slice(22),"personal"),
+  };
+
+  const stats={
+    pctFlat:Math.round(flat.length/vs.length*100),
+    pctGentle:Math.round(gentle.length/vs.length*100),
+    pctSteep:Math.round(steep.length/vs.length*100),
+    pctHighView:Math.round(hV.length/vs.length*100),
+    pctHidden:Math.round(lV.length/vs.length*100),
+    pctSolar:Math.round(sol.length/vs.length*100),
+    sinkCount:water.length,
+    elevRange:dem.hasAlt?`${Math.round(dem.minElev)}-${Math.round(dem.maxElev)} msnm`:"estimado",
+    hasAlt:dem.hasAlt,
+    totalArea_ha:(vs.length*ca/10000).toFixed(2),
+  };
+
+  const scenicAxes=[];
+  trees.filter(t=>t.size==="majestuoso"||t.size==="grande").forEach(t=>scenicAxes.push({icon:t.icon||"🌳",label:`Árbol focal: ${t.name}`,lat:t.lat,lng:t.lng,note:"Mesa harvest orientada aquí. Eje visual para cabañas."}));
+  pois.filter(p=>p.type==="jagüey"||p.type==="agua").forEach(p=>scenicAxes.push({icon:"🌊",label:`Agua: ${p.label}`,lat:p.lat,lng:p.lng,note:"Convertir en lago ornamental. Visible desde barn y cabañas."}));
+  pois.filter(p=>p.type==="mirador").forEach(p=>scenicAxes.push({icon:"🔭",label:p.label,lat:p.lat,lng:p.lng,note:"Conectar al sendero. Banca de basalto."}));
+
+  return{dem,flowAcc:vs,landscape:{zones,stats,miradores:detectMiradores(vs),scenicAxes}};
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PERSISTENCIA
+// ═══════════════════════════════════════════════════════════════════════════
+const SK="ranchoplan_fh2_v1",SLK="ranchoplan_fh2_sessions";
+function saveS(pts,tr,po,name){try{const s={id:Date.now(),name:name||`Recorrido ${new Date().toLocaleDateString("es-MX")}`,savedAt:Date.now(),pointCount:pts.length,treeCount:tr.length,poiCount:po.length,points:pts,trees:tr,pois:po};localStorage.setItem(SK,JSON.stringify(s));const l=JSON.parse(localStorage.getItem(SLK)||"[]"),ei=l.findIndex(x=>x.id===s.id);if(ei>=0)l[ei]=s;else l.unshift(s);localStorage.setItem(SLK,JSON.stringify(l.slice(0,10)));return true;}catch{return false;}}
+function loadA(){try{const r=localStorage.getItem(SK);return r?JSON.parse(r):null;}catch{return null;}}
+function loadL(){try{return JSON.parse(localStorage.getItem(SLK)||"[]");}catch{return[];}}
+function delS(id){try{const l=loadL().filter(s=>s.id!==id);localStorage.setItem(SLK,JSON.stringify(l));const a=loadA();if(a?.id===id)localStorage.removeItem(SK);}catch{}}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// EXPORTACIONES
+// ═══════════════════════════════════════════════════════════════════════════
+function genGPX(pts,tr,po,name){const trkpts=pts.map(p=>`    <trkpt lat="${p.lat}" lon="${p.lng}">${p.alt!=null?`<ele>${p.alt.toFixed(1)}</ele>`:""}<time>${new Date(p.t||Date.now()).toISOString()}</time></trkpt>`).join("\n");const wpts=[...tr.map(t=>`<wpt lat="${t.lat}" lon="${t.lng}"><n>${t.name}</n><desc>${t.typeLabel} ${t.size}</desc><sym>Forest</sym></wpt>`),...po.map(p=>`<wpt lat="${p.lat}" lon="${p.lng}"><n>${p.label||p.type}</n><sym>${p.type==="mirador"?"Summit":"Flag, Blue"}</sym></wpt>`)].join("\n");return`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="RanchoPlan IA" xmlns="http://www.topografix.com/GPX/1/1"><metadata><n>${name}</n><time>${new Date().toISOString()}</time></metadata>\n${wpts}\n<trk><n>${name}</n><trkseg>\n${trkpts}\n</trkseg></trk></gpx>`;}
+function genTreeCSV(tr){return"Nombre,Especie,Tamaño,Lat,Lng,UTM_Este,UTM_Norte\n"+tr.map(t=>{const u=latLngToUTM(t.lat,t.lng);return`"${t.name}","${t.typeLabel}","${t.size}",${t.lat},${t.lng},${u.easting},${u.northing}`;}).join("\n");}
+function genPOICSV(po){return"Nombre,Tipo,Lat,Lng,UTM_Este,UTM_Norte\n"+po.map(p=>{const u=latLngToUTM(p.lat,p.lng);return`"${p.label||p.type}","${p.type}",${p.lat},${p.lng},${u.easting},${u.northing}`;}).join("\n");}
+function genPtsCSV(pts){return"Seq,Lat,Lng,Alt_m,Prec_m,Timestamp\n"+pts.map((p,i)=>`${i+1},${p.lat},${p.lng},${p.alt!=null?p.alt.toFixed(2):""},${p.acc!=null?p.acc.toFixed(1):""},${new Date(p.t||0).toISOString()}`).join("\n");}
+function dlBlob(content,filename,mime){const b=new Blob([content],{type:mime}),u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download=filename;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(u);}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CANVAS MAP
+// ═══════════════════════════════════════════════════════════════════════════
+function genMapImg(pts,tr,an,po,W=900,H=580){
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;const ctx=cv.getContext("2d");
+  const allP=[...pts,...tr,...(po||[])];const b=bnds(allP.length?allP:pts);if(!b)return null;
+  ctx.fillStyle="#0d1a0d";ctx.fillRect(0,0,W,H);
+  if(an?.flowAcc){const{COLS,ROWS}=an.dem;an.flowAcc.forEach(cell=>{const x=40+(cell.c+.5)*((W-80)/COLS),y=H-40-(cell.r+.5)*((H-80)/ROWS),e=cell.elevNorm,s=cell.slope,vs=cell.viewScore||0;let r2,g2,bv;if(s<5){r2=20+e*40;g2=80+e*100;bv=20+e*30;}else if(s<15){r2=60+e*80;g2=80+e*60;bv=10;}else{r2=120+e*80;g2=40+e*20;bv=10;}if(vs>0.5){r2=Math.min(255,r2+40);g2=Math.min(255,g2+20);bv=Math.min(255,bv+50);}ctx.fillStyle=`rgba(${r2},${g2},${bv},.75)`;ctx.fillRect(x-(W-80)/COLS/2,y-(H-80)/ROWS/2,(W-80)/COLS+1,(H-80)/ROWS+1);});
+  an.flowAcc.forEach(cell=>{if(cell.flowAcc>1&&cell.flowTo){const nc=an.flowAcc.find(x=>x.r===cell.flowTo.r&&x.c===cell.flowTo.c);if(nc){const aa=toCv({lat:cell.lat,lng:cell.lng},b,W,H,40),cc=toCv({lat:nc.lat,lng:nc.lng},b,W,H,40);ctx.beginPath();ctx.moveTo(aa.x,aa.y);ctx.lineTo(cc.x,cc.y);ctx.strokeStyle=`rgba(30,144,255,${Math.min(cell.flowAcc/6,.7)})`;ctx.lineWidth=Math.min(cell.flowAcc*.7,2.5);ctx.stroke();}}});
+  if(an.landscape?.miradores)an.landscape.miradores.forEach(m=>{const{x,y}=toCv({lat:m.lat,lng:m.lng},b,W,H,40);ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fillStyle="rgba(245,200,66,.25)";ctx.strokeStyle="#F5C842";ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.font="11px serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("🔭",x,y);});}
+  ctx.strokeStyle="rgba(255,255,255,.03)";ctx.lineWidth=.4;for(let i=0;i<=24;i++){ctx.beginPath();ctx.moveTo(i*(W/24),0);ctx.lineTo(i*(W/24),H);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*(H/24));ctx.lineTo(W,i*(H/24));ctx.stroke();}
+  if(pts.length>1){ctx.beginPath();ctx.strokeStyle="rgba(0,0,0,.4)";ctx.lineWidth=5;ctx.lineJoin="round";pts.forEach((p,i)=>{const{x,y}=toCv(p,b,W,H,40);i===0?ctx.moveTo(x+2,y+2):ctx.lineTo(x+2,y+2);});ctx.stroke();ctx.beginPath();ctx.strokeStyle="#F5C842";ctx.lineWidth=3;ctx.lineJoin="round";pts.forEach((p,i)=>{const{x,y}=toCv(p,b,W,H,40);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});ctx.stroke();}
+  if(an?.landscape?.zones){const show={lago:"#1ABC9C",barn_eventos:"#9B59B6",casa_owner:"#3498DB",cabanas:"#8E44AD",mesa_harvest:"#E67E22",mirador:"#F5C842"};Object.entries(show).forEach(([id,col])=>{const z=an.landscape.zones[id];if(!z?.centroid)return;const{x,y}=toCv(z.centroid,b,W,H,40);ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.fillStyle=col+"55";ctx.strokeStyle=col+"cc";ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.font="10px serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(ZONE_ICONS[id]||"",x,y);});}
+  (po||[]).forEach(p=>{const{x,y}=toCv(p,b,W,H,40);ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fillStyle=p.type==="mirador"?"rgba(245,200,66,.7)":"#ff660099";ctx.fill();ctx.strokeStyle=p.type==="mirador"?"#F5C842":"#ff6600";ctx.lineWidth=2;ctx.stroke();ctx.font="9px serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(p.icon||"📍",x,y);});
+  tr.forEach(t=>{const{x,y}=toCv(t,b,W,H,40);ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle=t.size==="majestuoso"?"#1a7a2a":t.size==="grande"?"#2a9a3a":"#3ab050";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=1.5;ctx.stroke();ctx.font="9px serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(t.icon||"🌳",x,y);});
+  if(pts.length){const s0=toCv(pts[0],b,W,H,40);ctx.beginPath();ctx.arc(s0.x,s0.y,8,0,Math.PI*2);ctx.fillStyle="#2ECC71";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();ctx.font="bold 8px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.fillText("S",s0.x,s0.y);}
+  [["#4CAF50","Plano <5%"],["#F1C40F","Suave 5-15%"],["#E74C3C","Pend >15%"],["rgba(245,200,66,.8)","Vista alta"],["#1E90FF","Escorrentía"]].forEach(([c,l],i)=>{ctx.fillStyle=c;ctx.fillRect(8,8+i*17,12,12);ctx.font="9px sans-serif";ctx.fillStyle="#ddd";ctx.textAlign="left";ctx.fillText(l,24,18+i*17);});
+  const nx=W-38,ny=58;ctx.save();ctx.strokeStyle="#F5C842";ctx.fillStyle="#F5C842";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(nx,ny-22);ctx.lineTo(nx,ny+10);ctx.stroke();ctx.beginPath();ctx.moveTo(nx,ny-22);ctx.lineTo(nx-7,ny-8);ctx.lineTo(nx,ny-15);ctx.lineTo(nx+7,ny-8);ctx.closePath();ctx.fill();ctx.font="bold 12px sans-serif";ctx.textAlign="center";ctx.fillText("N",nx,ny+22);ctx.restore();
+  return cv.toDataURL("image/png");
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PROMPT DE IA — FARM HOTEL OWNER OPERATOR
+// ═══════════════════════════════════════════════════════════════════════════
+function buildPrompt(points,trees,pois,analysis,sessionName){
+  const b=bnds(points),dist=totalDist(points);
+  const area=b?((b.maxLat-b.minLat)*111000*(b.maxLng-b.minLng)*111000*Math.cos(b.minLat*Math.PI/180)).toFixed(0):0;
+  const utmC=centroid(points)?latLngToUTM(centroid(points).lat,centroid(points).lng):null;
+  const st=analysis?.landscape?.stats,lsc=analysis?.landscape;
+
+  const topo=st?`ANÁLISIS TOPOGRÁFICO REAL (${points.length} puntos GPS):
+Área: ~${st.totalArea_ha} ha | Perímetro: ${dist.toFixed(0)} m | UTM: ${utmC?.str||"N/A"}
+Plano <5%: ${st.pctFlat}% | Suave 5-15%: ${st.pctGentle}% | Pronunciado >15%: ${st.pctSteep}%
+Vista alta: ${st.pctHighView}% | Zonas ocultas disponibles: ${st.pctHidden}%
+Solar: ${st.pctSolar}% | Convergencias hídricas: ${st.sinkCount}
+Altitud: ${st.elevRange} | ${st.hasAlt?"Altímetro real iPhone":"Síntesis velocidad"}`:
+`${points.length} puntos GPS | Área ~${(Number(area)/10000).toFixed(2)} ha`;
+
+  const mirStr=lsc?.miradores?.length?`\nMIRADORES NATURALES DETECTADOS (${lsc.miradores.length}):\n${lsc.miradores.map((m,i)=>`  ${i+1}. ${m.viewQuality} · score=${(m.viewScore*100).toFixed(0)}% · pend=${m.slope?.toFixed(1)}%`).join("\n")}`:"";
+  const axStr=lsc?.scenicAxes?.length?`\nEJES ESCÉNICOS:\n${lsc.scenicAxes.map(a=>`  ${a.icon} ${a.label}: ${a.note}`).join("\n")}`:"";
+  const pStr=pois.length?`\nPOIs: ${pois.map(p=>`${p.icon}${p.label}(${p.type})`).join(", ")}`:"";
+  const tStr=trees.length?`\nÁrboles: ${trees.map(t=>`${t.icon}${t.name}(${t.typeLabel},${t.size})`).join(", ")}`:"";
+
+  return`Eres el mejor arquitecto de farm hotels de México, especializado en Los Altos de Jalisco. Crea el master plan más completo, hermoso y operacionalmente correcto posible para este predio.
+
+MODELO EXACTO — Farm Hotel B&B / Farm Stay:
+- 1 CASA PRINCIPAL del owner (~280m²) — el propietario vive aquí permanentemente
+- 3-4 CABAÑAS PARA HUÉSPEDES — independientes, cada una con terraza propia y vista específica
+- Modelo operativo: desayuno incluido + cenas de harvest opcionales (no restaurante abierto)
+- El owner es el anfitrión que vive y trabaja en el rancho — eso ES la experiencia auténtica
+- Máximo 6-8 huéspedes simultáneos — íntimo, exclusivo, personal
+
+PREDIO — Los Altos de Jalisco:
+${topo}${mirStr}${axStr}${pStr}${tStr}
+
+CONTEXTO CONFIRMADO:
+- Topografía: Mixta — parte plano, parte ladera
+- Vistas externas: Horizonte de montañas + barranca/cañada + pueblo con campanario
+- Arbolado existente: Encinos y fresnos majestuosos — inamovibles, se diseña alrededor
+- Huéspedes objetivo: Parejas/luna de miel · Familias con niños · Corporativos/retiros · Foodies
+- Animales de experiencia: Vacas para ordeña en vivo · Gallinas (recoger huevos) · Borregos
+
+PROGRAMA COMPLETO — diseña TODAS estas zonas con ubicación topográfica justificada:
+
+CIRCUITO LLEGADA: portón de acceso (arco basalto), avenida de llegada (curva con árboles, no revelar predio de golpe), estacionamiento OCULTO (vegetación perimetral, nunca visible desde cabañas), recepción / bienvenida
+
+CIRCUITO CASA OWNER (zona ALTA, privacidad total):
+- Casa principal ~280m² — mejor vista del predio, acceso propio separado del turístico
+- Jardín privado con buffer visual hacia huéspedes
+- Los huéspedes nunca llegan a la casa — la conocen indirectamente a través del anfitrión
+
+CIRCUITO CABAÑAS HUÉSPEDES (3-4 unidades en circuito o dispersas):
+- Cada cabaña con su propio eje visual hacia un elemento focal diferente
+- Terraza/deck privado por cabaña
+- Sendero peatonal conectando cabañas sin necesidad de coche
+- SEPARADAS de la casa owner — ni visualmente ni acústicamente interferentes
+- Especifica orientación específica de cada cabaña (qué ve, qué hora del sol)
+
+CIRCUITO ÁREA SOCIAL (corazón experiencial):
+- Barn de eventos (bodas, retiros, 80-150 personas), vista panorámica
+- Mesa de harvest BAJO ÁRBOL MAJESTUOSO — desayunos + cenas harvest opcionales
+- Cocina abierta / fogón de leña — visible y participativa
+- Boutique / tienda del rancho (quesos, conservas, miel)
+- Taller quesero con ventana al huésped
+- Fogata nocturna — ritual de cierre, vista a estrellas
+- Huerto de flores y hierbas aromáticas (para cocina y arreglos)
+
+CIRCUITO DESCANSO:
+- Lago ornamental (reservorio convertido: HDPE, grava mármol blanco, deck de laja)
+- Alberca (orientación este-oeste, sol de mañana, vista a cerros)
+- Sauna + tina de inmersión exterior con vista al campo
+- Mirador principal (punto más alto, banca de basalto, vista triple)
+- Sendero interpretativo 400-600m (siembra → animales → lago → árboles → mirador)
+
+CIRCUITO PRODUCTIVO VISIBLE (la granja como espectáculo):
+- Siembra paisajística: milpa, alfalfa, hortalizas en hileras limpias — LA SIEMBRA ES EL PAISAJE
+- Olivar o aguacatal en ladera sur — fondo visual homogéneo del predio
+- Sala de ordeña con ventana: 5-8 vacas jersey, ritual 6am visible para huéspedes
+- Gallinero estético con estructura de madera — huéspedes recogen huevos en la mañana
+- Borregil con valla de piedra baja — escena pastoral visible desde sendero
+
+CIRCUITO SERVICIO (TODO OCULTO — barrera vegetal obligatoria):
+- Bodega / taller de maquinaria
+- Área técnica (cisterna, generador, tratamiento aguas)
+- Compostera
+- Acceso de carga y descarga para proveedores (JAMÁS mismo acceso que huéspedes)
+- Habitación para personal residente (si aplica)
+
+ZONAS QUE PODRÍAN FALTAR — analiza el predio real y sugiere las 3-5 más viables:
+${SUGERIDAS.map(z=>`${z.icon} ${z.label}: ${z.note}`).join("\n")}
+
+PRINCIPIOS INAMOVIBLES:
+1. La casa del owner y las cabañas de huéspedes son ZONAS SEPARADAS — buffer visual y físico
+2. Los coches desaparecen al entrar — estacionamiento invisible, experiencia sin coches
+3. Corrales y bodegas 100% ocultos de líneas de vista turística
+4. La siembra es el paisaje — no se esconde, se exhibe y se vive
+5. Materiales: basalto local + madera encino + tepetate + metal negro mate + laja
+6. Los árboles majestuosos existentes son los protagonistas del diseño — nunca talar
+7. Orientación NW para cabañas y barn — captura vista triple montañas+barranca+pueblo
+8. Cada cabaña tiene un eje visual ÚNICO y diferente — no repetir
+
+RESPONDE SOLO JSON — sin texto antes ni después:
+{"variantes":[{
+  "nombre":"string",
+  "descripcion":"string",
+  "lema":"string — frase corta memorable del rancho",
+  "concepto_paisajistico":"string — hilo conductor estético",
+  "secuencia_llegada":"string — paso a paso desde portón hasta primera cabaña",
+  "desayuno_harvest":"string — describe cómo funciona el desayuno y las cenas harvest",
+  "privacidad_owner":"string — cómo se protege la vida privada del owner",
+  "paleta_material":"string — materiales específicos Los Altos de Jalisco",
+  "cabanas_descripcion":"string — describe las 3-4 cabañas individualmente con su eje visual único",
+  "zonas":[{
+    "id":"string — usar ids del programa: porton|avenida|estacionamiento|recepcion|casa_owner|jardin_owner|acceso_owner|cabanas|terraza_cabana|sendero_cabanas|barn_eventos|mesa_harvest|cocina_abierta|boutique|taller_queso|fogata|huerto|lago|alberca|sauna|mirador|sendero|siembra|olivar|ordena|gallinero|borregil|bodega|servicios|compostaje|carga|personal",
+    "nombre":"string",
+    "circuit":"llegada|owner|huespedes|social|descanso|productivo|servicio",
+    "ubicacion":"noreste|noroeste|sureste|suroeste|norte|sur|este|oeste|centro",
+    "justificacion":"string — por qué aquí según el DEM y la lógica del farm hotel",
+    "area_m2":0,
+    "prioridad":"alta|media|baja",
+    "eje_visual":"string — qué ve el usuario desde aquí",
+    "ocultamiento":"string — qué se oculta y cómo (si aplica, sino omitir)",
+    "material":"string",
+    "sensorial":"string — aroma, sonido, temperatura, luz",
+    "operacion":"string — cómo funciona en el día a día del owner"
+  }],
+  "zonas_sugeridas":[{
+    "id":"string",
+    "nombre":"string",
+    "icono":"string",
+    "razon":"string — por qué este predio específico es ideal",
+    "ubicacion":"string",
+    "inversion_mxn":0
+  }],
+  "fases":[{
+    "fase":1,
+    "nombre":"string",
+    "duracion":"string",
+    "zonas":["string"],
+    "descripcion":"string",
+    "inversion_mxn":0
+  }],
+  "kpis":{
+    "ocupacion":"string",
+    "precio_noche":"string",
+    "ingresos_anuales":"string",
+    "eventos_ano":"string",
+    "roi_estimado":"string"
+  },
+  "consideraciones":["string"],
+  "ventajas":["string"],
+  "inversion_total_mxn":0
+}]}`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// APP COMPONENT
+// ═══════════════════════════════════════════════════════════════════════════
+function App(){
+  const [phase,setPhase]=useState("home");
+  const [points,setPoints]=useState([]);
+  const [trees,setTrees]=useState([]);
+  const [pois,setPois]=useState([]);
+  const [isTracking,setIsTracking]=useState(false);
+  const [masterPlan,setMasterPlan]=useState(null);
+  const [analysis,setAnalysis]=useState(null);
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState("");
+  const [selV,setSelV]=useState(0);
+  const [demoMode,setDemoMode]=useState(false);
+  const [mapLayer,setMapLayer]=useState("dem");
+  const [treeModal,setTreeModal]=useState(false);
+  const [poiModal,setPoiModal]=useState(false);
+  const [pendingPos,setPendingPos]=useState(null);
+  const [treeType,setTreeType]=useState("");
+  const [treeSize,setTreeSize]=useState("");
+  const [treeName,setTreeName]=useState("");
+  const [poiType,setPoiType]=useState("");
+  const [poiName,setPoiName]=useState("");
+  const [refImages,setRefImages]=useState([]);
+  const [showExports,setShowExports]=useState(false);
+  const [showSessions,setShowSessions]=useState(false);
+  const [sessions,setSessions]=useState([]);
+  const [sessionName,setSessionName]=useState("");
+  const [saveStatus,setSaveStatus]=useState("");
+  const [recovery,setRecovery]=useState(false);
+  const [apiKey,setApiKey]=useState(()=>{try{return localStorage.getItem("ranchoplan_apikey")||"";}catch{return "";}});
+  const [showApiInput,setShowApiInput]=useState(false);
+  const [showImport,setShowImport]=useState(false);
+  const saveApiKey=k=>{setApiKey(k);try{localStorage.setItem("ranchoplan_apikey",k);}catch{}};
+  const cvRef=useRef(null);const animRef=useRef(null);const demoRef=useRef(null);
+  const watchRef=useRef(null);const imgRef=useRef(null);
+  const asTRef=useRef(null);const lastCnt=useRef(0);const importRef=useRef(null);
+
+  useEffect(()=>{setSessions(loadL());const a=loadA();if(a&&a.pointCount>0)setRecovery(true);},[]);
+
+  useEffect(()=>{
+    if(!points.length)return;
+    if(points.length-lastCnt.current<5)return;
+    clearTimeout(asTRef.current);
+    asTRef.current=setTimeout(()=>{const ok=saveS(points,trees,pois,sessionName||`Recorrido ${new Date().toLocaleDateString("es-MX")}`);if(ok){lastCnt.current=points.length;setSaveStatus("saved");setSessions(loadL());setTimeout(()=>setSaveStatus(""),2500);}},800);
+    return()=>clearTimeout(asTRef.current);
+  },[points,trees,pois]);
+
+  useEffect(()=>{const fn=()=>{if(points.length>0)saveS(points,trees,pois,sessionName||`Recorrido ${new Date().toLocaleDateString("es-MX")}`);};document.addEventListener("visibilitychange",()=>{if(document.hidden)fn();});window.addEventListener("pagehide",fn);window.addEventListener("beforeunload",fn);return()=>{document.removeEventListener("visibilitychange",fn);window.removeEventListener("pagehide",fn);window.removeEventListener("beforeunload",fn);};},[points,trees,pois,sessionName]);
+
+  useEffect(()=>{if(points.length>=12)setAnalysis(runFullAnalysis(points,pois,trees));},[points,pois,trees]);
+
+  const recoverSess=()=>{const s=loadA();if(!s)return;setPoints(s.points||[]);setTrees(s.trees||[]);setPois(s.pois||[]);setSessionName(s.name||"");setRecovery(false);setPhase("tracking");};
+  const loadSess=s=>{setPoints(s.points||[]);setTrees(s.trees||[]);setPois(s.pois||[]);setSessionName(s.name||"");setShowSessions(false);setPhase("tracking");};
+  const saveManual=()=>{const ok=saveS(points,trees,pois,sessionName||`Recorrido ${new Date().toLocaleDateString("es-MX")}`);setSaveStatus(ok?"saved":"error");setSessions(loadL());setTimeout(()=>setSaveStatus(""),3000);};
+
+  const startGPS=useCallback(()=>{if(!navigator.geolocation){setError("GPS no disponible.");return;}setIsTracking(true);const id=navigator.geolocation.watchPosition(pos=>{const pt={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,alt:pos.coords.altitude,t:Date.now()};setPoints(prev=>{if(prev.length>0&&hav(prev[prev.length-1],pt)<2)return prev;return[...prev,pt];});},err=>{let m=err.message;if(err.code===1)m="Permiso denegado.";if(err.code===2)m="Sin señal GPS.";if(err.code===3)m="Tiempo agotado.";setError(m);setIsTracking(false);},{enableHighAccuracy:true,maximumAge:0,timeout:20000});watchRef.current=id;},[]);
+  const stopGPS=useCallback(()=>{if(watchRef.current!=null){navigator.geolocation.clearWatch(watchRef.current);watchRef.current=null;}setIsTracking(false);},[]);
+
+  const startDemo=useCallback(()=>{
+    setDemoMode(true);setPoints([]);setTrees([]);setPois([]);setIsTracking(true);
+    const cL=20.9003,cG=-102.2990,path=[];
+    for(let col=0;col<8;col++){const lng=cG+col*0.00009;const go=col%2===0;for(let row=0;row<12;row++){const r=go?row:11-row;path.push({lat:cL+r*0.00008,lng,alt:1820+col*2+r*1.5+(Math.sin(col*.8)*3),t:Date.now()-(((8-col)*12+(go?11-row:row))*4000)});}}
+    const dT=[{lat:cL+.0004,lng:cG+.0003,type:"encino",typeLabel:"Encino",icon:"🌲",size:"majestuoso",name:"Encino NW"},{lat:cL+.0007,lng:cG+.0005,type:"fresno",typeLabel:"Fresno",icon:"🌳",size:"majestuoso",name:"Fresno centro"},{lat:cL+.0002,lng:cG+.0006,type:"nopal",typeLabel:"Nopal",icon:"🌵",size:"mediano",name:"Nopalera SE"},{lat:cL+.0006,lng:cG+.00015,type:"mezquite",typeLabel:"Mezquite",icon:"🌳",size:"grande",name:"Mezquite arroyo"}];
+    const dP=[{lat:cL+.00005,lng:cG+.00005,type:"acceso",label:"Entrada vehicular",icon:"🚗"},{lat:cL+.0003,lng:cG+.0007,type:"jagüey",label:"Jagüey existente",icon:"🌊"},{lat:cL+.0008,lng:cG+.0004,type:"mirador",label:"Mirador norte",icon:"🔭"}];
+    let i=0;demoRef.current=setInterval(()=>{if(i<path.length){setPoints(prev=>[...prev,{...path[i],acc:4}]);i++;if(i===path.length){setTrees(dT);setPois(dP);clearInterval(demoRef.current);setIsTracking(false);}}},55);
+  },[]);
+  const stopDemo=useCallback(()=>{clearInterval(demoRef.current);setIsTracking(false);setDemoMode(false);},[]);
+
+  const markTree=useCallback(()=>{const gp=cb=>{if(demoMode){const l=points[points.length-1]||{lat:20.9,lng:-102.299};cb({lat:l.lat+(Math.random()-.5)*0.0001,lng:l.lng+(Math.random()-.5)*0.0001});}else if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>cb({lat:p.coords.latitude,lng:p.coords.longitude}),()=>cb(points[points.length-1]));};gp(pos=>{setPendingPos(pos);setTreeType("");setTreeSize("");setTreeName("");setTreeModal(true);});},[demoMode,points]);
+  const confirmTree=()=>{if(!treeType||!treeSize){setError("Selecciona tipo y tamaño.");return;}const to=TREE_TYPES.find(t=>t.id===treeType);setTrees(prev=>[...prev,{...pendingPos,type:treeType,typeLabel:to?.label||treeType,icon:to?.icon||"🌱",size:treeSize,name:treeName||(to?.label+" #"+(prev.length+1)),t:Date.now()}]);setTreeModal(false);};
+  const markPOI=useCallback(()=>{const gp=cb=>{if(demoMode){const l=points[points.length-1]||{lat:20.9,lng:-102.299};cb({lat:l.lat+(Math.random()-.5)*0.0001,lng:l.lng+(Math.random()-.5)*0.0001});}else if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>cb({lat:p.coords.latitude,lng:p.coords.longitude}),()=>cb(points[points.length-1]));};gp(pos=>{setPendingPos(pos);setPoiType("");setPoiName("");setPoiModal(true);});},[demoMode,points]);
+  const confirmPOI=()=>{if(!poiType){setError("Selecciona tipo.");return;}const to=POI_TYPES.find(t=>t.id===poiType);setPois(prev=>[...prev,{...pendingPos,type:poiType,label:poiName||to?.label||poiType,icon:to?.icon||"📍",t:Date.now()}]);setPoiModal(false);};
+  const handleImgs=e=>{Array.from(e.target.files).forEach(f=>{const r=new FileReader();r.onload=ev=>setRefImages(p=>[...p,{name:f.name,dataUrl:ev.target.result,base64:ev.target.result.split(",")[1],mediaType:f.type}]);r.readAsDataURL(f);});};
+
+  const doExportGPX=()=>dlBlob(genGPX(points,trees,pois,sessionName||"RanchoPlan"),`${(sessionName||"RanchoPlan").replace(/\s+/g,"_")}.gpx`,"application/gpx+xml");
+  const doExportTreeCSV=()=>{if(!trees.length){setError("Sin árboles.");return;}dlBlob(genTreeCSV(trees),"arboles.csv","text/csv;charset=utf-8");};
+  const doExportPOICSV=()=>{if(!pois.length){setError("Sin POIs.");return;}dlBlob(genPOICSV(pois),"pois.csv","text/csv;charset=utf-8");};
+  const doExportPtsCSV=()=>{if(!points.length){setError("Sin puntos.");return;}dlBlob(genPtsCSV(points),"recorrido_gps.csv","text/csv;charset=utf-8");};
+
+
+  // ── IMPORTACIÓN ─────────────────────────────────────────────────────────
+  const importGPX = (text) => {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(text, "application/xml");
+      // Parse track points
+      const trkpts = doc.querySelectorAll("trkpt");
+      const newPoints = [];
+      trkpts.forEach(pt => {
+        const lat = parseFloat(pt.getAttribute("lat"));
+        const lng = parseFloat(pt.getAttribute("lon"));
+        const eleEl = pt.querySelector("ele");
+        const timeEl = pt.querySelector("time");
+        const alt = eleEl ? parseFloat(eleEl.textContent) : null;
+        const t = timeEl ? new Date(timeEl.textContent).getTime() : Date.now();
+        if (!isNaN(lat) && !isNaN(lng)) newPoints.push({lat, lng, alt, t, acc: 5});
+      });
+      // Parse waypoints — detect trees vs POIs by sym or desc
+      const wpts = doc.querySelectorAll("wpt");
+      const newTrees = [], newPois = [];
+      wpts.forEach(wpt => {
+        const lat = parseFloat(wpt.getAttribute("lat"));
+        const lng = parseFloat(wpt.getAttribute("lon"));
+        const name = wpt.querySelector("n, name")?.textContent || "";
+        const desc = wpt.querySelector("desc")?.textContent || "";
+        const sym = wpt.querySelector("sym")?.textContent || "";
+        if (isNaN(lat) || isNaN(lng)) return;
+        // Detect if it's a tree by sym or desc keywords
+        const treeKeywords = ["Forest","encino","fresno","mezquite","nopal","árbol","árbol","aguacate","pino","roble","trueno"];
+        const isTree = sym === "Forest" || treeKeywords.some(k => desc.toLowerCase().includes(k.toLowerCase()) || name.toLowerCase().includes(k.toLowerCase()));
+        if (isTree) {
+          // Parse typeLabel and size from desc (format: "TypeLabel Size")
+          const parts = desc.split(" ");
+          const size = ["pequeño","mediano","grande","majestuoso"].find(s => parts.some(p => p.toLowerCase() === s)) || "grande";
+          const typeLabel = parts[0] || "Árbol";
+          const typeMap = {"Encino":"encino","Fresno":"fresno","Mezquite":"mezquite","Nopal":"nopal","Aguacate":"aguacate","Pino":"pino","Roble":"roble","Trueno":"trueno","Mezquite":"mezquite"};
+          const type = typeMap[typeLabel] || "otro";
+          const iconMap = {"encino":"🌲","fresno":"🌳","mezquite":"🌳","nopal":"🌵","aguacate":"🥑","pino":"🌲","roble":"🌲","otro":"🌱"};
+          newTrees.push({lat, lng, alt: null, t: Date.now(), type, typeLabel, icon: iconMap[type]||"🌳", size, name});
+        } else {
+          const poiTypeMap = {"Summit":"mirador","Water":"agua","Flag, Blue":"otro"};
+          const poiIconMap = {"mirador":"🔭","agua":"💧","acceso":"🚗","jagüey":"🌊","construccion":"🏠","otro":"📍"};
+          const poiType = poiTypeMap[sym] || "otro";
+          newPois.push({lat, lng, t: Date.now(), type: poiType, label: name, icon: poiIconMap[poiType]||"📍"});
+        }
+      });
+      return {points: newPoints, trees: newTrees, pois: newPois};
+    } catch(e) {
+      return null;
+    }
+  };
+
+  const importTreeCSV = (text) => {
+    try {
+      const lines = text.trim().split("\n").slice(1); // skip header
+      return lines.filter(l => l.trim()).map(line => {
+        const cols = line.match(/(".*?"|[^,]+)(?=\s*,|\s*$)/g) || line.split(",");
+        const clean = s => (s||"").replace(/^"|"$/g,"").trim();
+        const name = clean(cols[0]), typeLabel = clean(cols[1]), size = clean(cols[2]);
+        const lat = parseFloat(clean(cols[3])), lng = parseFloat(clean(cols[4]));
+        if (isNaN(lat)||isNaN(lng)) return null;
+        const typeMap = {"Encino":"encino","Fresno":"fresno","Mezquite":"mezquite","Nopal":"nopal","Aguacate":"aguacate","Pino":"pino","Roble":"roble","Trueno":"trueno","Palo Azul":"palo_azul","Huizache":"huizache","Otro":"otro"};
+        const iconMap = {"encino":"🌲","fresno":"🌳","mezquite":"🌳","nopal":"🌵","aguacate":"🥑","pino":"🌲","roble":"🌲","palo_azul":"🌿","huizache":"🌿","otro":"🌱"};
+        const type = typeMap[typeLabel] || "otro";
+        return {lat, lng, alt: null, t: Date.now(), type, typeLabel, icon: iconMap[type]||"🌳", size: size||"grande", name};
+      }).filter(Boolean);
+    } catch(e) { return []; }
+  };
+
+  const importPOICSV = (text) => {
+    try {
+      const lines = text.trim().split("\n").slice(1);
+      return lines.filter(l => l.trim()).map(line => {
+        const cols = line.match(/(".*?"|[^,]+)(?=\s*,|\s*$)/g) || line.split(",");
+        const clean = s => (s||"").replace(/^"|"$/g,"").trim();
+        const label = clean(cols[0]), type = clean(cols[1]);
+        const lat = parseFloat(clean(cols[2])), lng = parseFloat(clean(cols[3]));
+        if (isNaN(lat)||isNaN(lng)) return null;
+        const iconMap = {"mirador":"🔭","agua":"💧","acceso":"🚗","jagüey":"🌊","construccion":"🏠","arroyo":"🌀","limite":"🚧","otro":"📍"};
+        return {lat, lng, t: Date.now(), type, label, icon: iconMap[type]||"📍"};
+      }).filter(Boolean);
+    } catch(e) { return []; }
+  };
+
+  const importPtsCSV = (text) => {
+    try {
+      const lines = text.trim().split("\n").slice(1);
+      return lines.filter(l => l.trim()).map(line => {
+        const cols = line.split(",");
+        const lat = parseFloat(cols[1]), lng = parseFloat(cols[2]);
+        const alt = cols[3] ? parseFloat(cols[3]) : null;
+        const acc = cols[4] ? parseFloat(cols[4]) : 5;
+        const t = cols[5] ? new Date(cols[5]).getTime() : Date.now();
+        if (isNaN(lat)||isNaN(lng)) return null;
+        return {lat, lng, alt: isNaN(alt)?null:alt, acc: isNaN(acc)?5:acc, t};
+      }).filter(Boolean);
+    } catch(e) { return []; }
+  };
+
+  const handleImport = (e) => {
+    const files = Array.from(e.target.files);
+    let importedPoints = [], importedTrees = [], importedPois = [], summary = [];
+    let pending = files.length;
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const text = ev.target.result;
+        const name = file.name.toLowerCase();
+        if (name.endsWith(".gpx")) {
+          const result = importGPX(text);
+          if (result) {
+            if (result.points.length) { importedPoints = [...importedPoints, ...result.points]; summary.push(`${result.points.length} puntos GPS`); }
+            if (result.trees.length) { importedTrees = [...importedTrees, ...result.trees]; summary.push(`${result.trees.length} árboles`); }
+            if (result.pois.length) { importedPois = [...importedPois, ...result.pois]; summary.push(`${result.pois.length} POIs`); }
+          }
+        } else if (name.includes("arbol") || name.includes("árbol") || name.includes("tree")) {
+          const result = importTreeCSV(text);
+          importedTrees = [...importedTrees, ...result];
+          if (result.length) summary.push(`${result.length} árboles`);
+        } else if (name.includes("poi") || name.includes("punto") || name.includes("interes")) {
+          const result = importPOICSV(text);
+          importedPois = [...importedPois, ...result];
+          if (result.length) summary.push(`${result.length} POIs`);
+        } else if (name.includes("recorrido") || name.includes("gps") || name.endsWith(".csv")) {
+          const result = importPtsCSV(text);
+          importedPoints = [...importedPoints, ...result];
+          if (result.length) summary.push(`${result.length} puntos GPS`);
+        }
+        pending--;
+        if (pending === 0) {
+          // Merge with existing data
+          if (importedPoints.length) setPoints(prev => {
+            const merged = [...prev, ...importedPoints].sort((a,b)=>a.t-b.t);
+            return merged;
+          });
+          if (importedTrees.length) setTrees(prev => [...prev, ...importedTrees]);
+          if (importedPois.length) setPois(prev => [...prev, ...importedPois]);
+          if (summary.length) {
+            setError(""); 
+            setPhase("tracking");
+            setTimeout(() => setError("✅ Importado: " + summary.join(" · ")), 100);
+          } else {
+            setError("⚠️ No se encontraron datos en los archivos.");
+          }
+        }
+      };
+      reader.readAsText(file);
+    });
+    e.target.value = "";
+  };
+
+  const resetGPS=()=>{if(points.length>0&&!window.confirm("¿Reiniciar recorrido GPS? Los datos siguen en sesiones guardadas."))return;clearInterval(demoRef.current);cancelAnimationFrame(animRef.current);if(watchRef.current!=null){navigator.geolocation?.clearWatch(watchRef.current);watchRef.current=null;}const cv=cvRef.current;if(cv){const c=cv.getContext("2d");c.clearRect(0,0,cv.width,cv.height);c.fillStyle="#0a1a0a";c.fillRect(0,0,cv.width,cv.height);}setPoints([]);setIsTracking(false);setAnalysis(null);setDemoMode(false);setError("");lastCnt.current=0;};
+  const resetAll=()=>{if((points.length||trees.length||pois.length)&&!window.confirm("¿Borrar todo? También eliminará la sesión guardada."))return;try{localStorage.removeItem(SK);}catch{}setPhase("home");setPoints([]);setTrees([]);setPois([]);setMasterPlan(null);setError("");setAnalysis(null);setDemoMode(false);setRefImages([]);clearInterval(demoRef.current);if(watchRef.current!=null){navigator.geolocation?.clearWatch(watchRef.current);watchRef.current=null;}setIsTracking(false);lastCnt.current=0;};
+
+  // Canvas
+  useEffect(()=>{
+    const cv=cvRef.current;cancelAnimationFrame(animRef.current);if(!cv)return;
+    const ctx=cv.getContext("2d"),W=cv.width,H=cv.height;
+    ctx.clearRect(0,0,W,H);ctx.fillStyle="#0a1a0a";ctx.fillRect(0,0,W,H);
+    if(points.length<2)return;
+    const allP=[...points,...trees,...pois],b=bnds(allP.length?allP:points);if(!b)return;
+    if(analysis?.flowAcc&&mapLayer!=="gps"){
+      const{COLS,ROWS}=analysis.dem,cW=(W-64)/COLS,cH=(H-64)/ROWS;
+      analysis.flowAcc.forEach(cell=>{
+        const{x,y}=toCv({lat:cell.lat,lng:cell.lng},b,W,H,32),e=cell.elevNorm,s=cell.slope,vs=cell.viewScore||0;
+        let col;
+        if(mapLayer==="dem"){let r2,g2,bv;if(s<5){r2=20+e*40;g2=80+e*100;bv=20+e*30;}else if(s<15){r2=60+e*80;g2=80+e*60;bv=10;}else{r2=120+e*80;g2=40+e*20;bv=10;}if(vs>0.5){r2=Math.min(255,r2+40);g2=Math.min(255,g2+20);bv=Math.min(255,bv+50);}col=`rgba(${r2},${g2},${bv},.75)`;}
+        else if(mapLayer==="slope")col=s<5?"rgba(46,204,113,.65)":s<15?"rgba(241,196,15,.65)":"rgba(231,76,60,.65)";
+        else if(mapLayer==="solar"){const sc={plano:"rgba(255,220,50,.6)",solar_alto:"rgba(255,140,0,.65)",solar_medio:"rgba(200,200,50,.5)",solar_bajo:"rgba(100,180,100,.5)",sombra:"rgba(60,80,140,.6)"};col=sc[cell.solar]||"rgba(100,100,100,.3)";}
+        else if(mapLayer==="hidro"){const fa=Math.min(cell.flowAcc/8,.9);col=cell.flowAcc>0?`rgba(30,100,220,${.15+fa*.7})`:"rgba(20,40,20,.3)";}
+        else if(mapLayer==="vista")col=vs>0.6?`rgba(245,200,66,${.4+vs*.4})`:vs>0.4?`rgba(180,160,40,${.3+vs*.4})`:vs>0.2?"rgba(80,120,40,.3)":"rgba(20,40,20,.4)";
+        ctx.fillStyle=col||"rgba(50,50,50,.5)";ctx.fillRect(x-cW/2,y-cH/2,cW+1,cH+1);
+      });
+      if(mapLayer==="hidro"||mapLayer==="dem")analysis.flowAcc.forEach(cell=>{if(cell.flowAcc>1&&cell.flowTo){const nc=analysis.flowAcc.find(x=>x.r===cell.flowTo.r&&x.c===cell.flowTo.c);if(nc){const aa=toCv({lat:cell.lat,lng:cell.lng},b,W,H,32),cc=toCv({lat:nc.lat,lng:nc.lng},b,W,H,32);ctx.beginPath();ctx.moveTo(aa.x,aa.y);ctx.lineTo(cc.x,cc.y);ctx.strokeStyle=`rgba(30,144,255,${Math.min(cell.flowAcc/6,.7)})`;ctx.lineWidth=Math.min(cell.flowAcc*.7,2.5);ctx.stroke();}}});
+      if(mapLayer==="vista"&&analysis.landscape?.miradores)analysis.landscape.miradores.forEach(m=>{const{x,y}=toCv({lat:m.lat,lng:m.lng},b,W,H,32);ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);ctx.fillStyle="rgba(245,200,66,.3)";ctx.strokeStyle="#F5C842";ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.font="9px serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("🔭",x,y);});
+    }
+    ctx.strokeStyle="rgba(255,255,255,.03)";ctx.lineWidth=.4;for(let i=0;i<=20;i++){ctx.beginPath();ctx.moveTo(i*(W/20),0);ctx.lineTo(i*(W/20),H);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*(H/20));ctx.lineTo(W,i*(H/20));ctx.stroke();}
+    ctx.beginPath();ctx.strokeStyle="rgba(0,0,0,.4)";ctx.lineWidth=4;ctx.lineJoin="round";points.forEach((p,i)=>{const{x,y}=toCv(p,b,W,H,32);i===0?ctx.moveTo(x+2,y+2):ctx.lineTo(x+2,y+2);});ctx.stroke();
+    ctx.beginPath();ctx.strokeStyle="#F5C842";ctx.lineWidth=2;ctx.lineJoin="round";points.forEach((p,i)=>{const{x,y}=toCv(p,b,W,H,32);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});ctx.stroke();
+    if(analysis?.landscape?.zones&&(mapLayer==="dem"||mapLayer==="vista")){const show={lago:"#1ABC9C",barn_eventos:"#9B59B6",casa_owner:"#3498DB",cabanas:"#8E44AD",mesa_harvest:"#E67E22"};Object.entries(show).forEach(([id,col])=>{const z=analysis.landscape.zones[id];if(!z?.centroid)return;const{x,y}=toCv(z.centroid,b,W,H,32);ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);ctx.fillStyle=col+"55";ctx.strokeStyle=col+"cc";ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.font="10px serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(ZONE_ICONS[id]||"",x,y);});}
+    pois.forEach(p=>{const{x,y}=toCv(p,b,W,H,32);ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.fillStyle=p.type==="mirador"?"rgba(245,200,66,.7)":"#ff660099";ctx.fill();ctx.strokeStyle=p.type==="mirador"?"#F5C842":"#ff6600";ctx.lineWidth=2;ctx.stroke();ctx.font="9px serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(p.icon||"📍",x,y);});
+    trees.forEach(t=>{const{x,y}=toCv(t,b,W,H,32);ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fillStyle=t.size==="majestuoso"?"#1a7a2a":t.size==="grande"?"#2a9a3a":"#3ab050";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=1.5;ctx.stroke();ctx.font="8px serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(t.icon||"🌳",x,y);});
+    if(points.length){const s0=toCv(points[0],b,W,H,32);ctx.beginPath();ctx.arc(s0.x,s0.y,7,0,Math.PI*2);ctx.fillStyle="#2ECC71";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();ctx.font="bold 7px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.fillText("S",s0.x,s0.y);}
+    const en=toCv(points[points.length-1],b,W,H,32);ctx.beginPath();ctx.arc(en.x,en.y,7,0,Math.PI*2);ctx.fillStyle=isTracking?"#E74C3C":"#3498DB";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
+    if(isTracking){let pr={r:9,d:1};const anim=()=>{ctx.clearRect(en.x-28,en.y-28,56,56);pr.r+=pr.d*.5;if(pr.r>20||pr.r<9)pr.d*=-1;ctx.beginPath();ctx.arc(en.x,en.y,pr.r,0,Math.PI*2);ctx.strokeStyle=`rgba(231,76,60,${1-(pr.r-9)/11})`;ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(en.x,en.y,7,0,Math.PI*2);ctx.fillStyle="#E74C3C";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();animRef.current=requestAnimationFrame(anim);};animRef.current=requestAnimationFrame(anim);}
+    ctx.save();ctx.strokeStyle="#F5C842cc";ctx.fillStyle="#F5C842";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(W-20,15);ctx.lineTo(W-20,35);ctx.stroke();ctx.beginPath();ctx.moveTo(W-20,15);ctx.lineTo(W-25,24);ctx.lineTo(W-20,20);ctx.lineTo(W-15,24);ctx.closePath();ctx.fill();ctx.font="bold 8px sans-serif";ctx.textAlign="center";ctx.fillStyle="#F5C842";ctx.fillText("N",W-20,43);ctx.restore();
+    return()=>cancelAnimationFrame(animRef.current);
+  },[points,trees,pois,isTracking,mapLayer,analysis]);
+
+  const generatePlan=async()=>{
+    if(!apiKey.trim()){setShowApiInput(true);setError("⚠️ Ingresa tu API key de Anthropic para generar el plan.");setLoading(false);return;}
+    setLoading(true);setError("");
+    const prompt=buildPrompt(points,trees,pois,analysis,sessionName);
+    try{
+      let messages;
+      if(refImages.length){const imgs=refImages.map(i=>({type:"image",source:{type:"base64",media_type:i.mediaType,data:i.base64}}));messages=[{role:"user",content:[...imgs,{type:"text",text:"Estas imágenes son referencias estéticas del propietario para el farm hotel:\n\n"+prompt}]}];}
+      else messages=[{role:"user",content:prompt}];
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":apiKey.trim(),"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:9000,messages})});
+      const data=await res.json();
+      const txt=data.content.map(x=>x.text||"").join("");
+      setMasterPlan(JSON.parse(txt.replace(/```json|```/g,"").trim()));
+      setPhase("masterplan");
+    }catch(e){const m=e.message||"";if(m.includes("401")||m.includes("403"))setError("❌ API key inválida o sin permisos. Verifica en console.anthropic.com");else if(m.includes("Failed to fetch")||m.includes("Load failed"))setError("❌ Error de red. Verifica conexión y API key.");else setError("Error: "+m);}
+    finally{setLoading(false);}
+  };
+
+  const exportPDF=()=>{
+    if(!masterPlan)return;
+    const v=masterPlan.variantes[selV];
+    const b=bnds(points),dist=totalDist(points);
+    const area=b?((b.maxLat-b.minLat)*111000*(b.maxLng-b.minLng)*111000*Math.cos(b.minLat*Math.PI/180)).toFixed(0):0;
+    const utmC=centroid(points)?latLngToUTM(centroid(points).lat,centroid(points).lng):null;
+    const utmSW=b?latLngToUTM(b.minLat,b.minLng):null,utmNE=b?latLngToUTM(b.maxLat,b.maxLng):null;
+    const st=analysis?.landscape?.stats,lsc=analysis?.landscape;
+    const mapImg=genMapImg(points,trees,analysis,pois,900,580);
+    const cColors={llegada:"#D4A853",owner:"#3498DB",huespedes:"#9B59B6",social:"#E67E22",descanso:"#2980B9",productivo:"#27AE60",servicio:"#708090"};
+    const cLabels={llegada:"🚗 Llegada",owner:"🏡 Tu Casa",huespedes:"🛖 Cabañas",social:"🍽️ Área Social",descanso:"🧖 Descanso",productivo:"🌿 Productivo",servicio:"⚙️ Servicio"};
+    const byCircuit={};v.zonas?.forEach(z=>{if(!byCircuit[z.circuit])byCircuit[z.circuit]=[];byCircuit[z.circuit].push(z);});
+    const circuitBlocks=Object.entries(byCircuit).map(([cid,cz])=>`
+      <h4 style="color:${cColors[cid]||"#888"};margin:12px 0 4px;font-size:10px;text-transform:uppercase;letter-spacing:1px;border-bottom:2px solid ${cColors[cid]||"#888"};padding-bottom:2px">${cLabels[cid]||cid}</h4>
+      <table><tr><th>Zona</th><th>Ubic.</th><th>Área</th><th>Vista%</th><th>Qué se ve</th><th>Material</th><th>Sensorial</th><th>Operación diaria</th></tr>
+      ${cz.map(z=>{const az=analysis?.landscape?.zones?.[z.id];const vs=az?.viewScoreAvg!=null?`${(az.viewScoreAvg*100).toFixed(0)}%`:"—";const col=ZONE_COLORS[z.id]||cColors[z.circuit]||"#888";return`<tr><td><span style="display:inline-block;width:8px;height:8px;background:${col};border-radius:2px;margin-right:3px;vertical-align:middle"></span>${ZONE_ICONS[z.id]||""} ${z.nombre}</td><td style="font-size:8px">${z.ubicacion||"—"}</td><td>${(z.area_m2||0).toLocaleString()}</td><td style="color:${Number((vs).replace("%",""))>50?"#2d7a27":"#888"};font-size:8px">${vs}</td><td style="font-size:8.5px;color:#2a5a2a;font-style:italic">${z.eje_visual||"—"}</td><td style="font-size:8px">${z.material||"—"}</td><td style="font-size:8px;color:#5a5a20">${z.sensorial||"—"}</td><td style="font-size:8px;color:#3a4a5a">${z.operacion||"—"}</td></tr>`;}).join("")}</table>`).join("");
+    const sugBlock=v.zonas_sugeridas?.length?`<h3>💡 ZONAS SUGERIDAS — OPORTUNIDADES PARA ESTE PREDIO</h3><table><tr><th>Zona</th><th>Por qué aquí</th><th>Ubicación</th><th>Inversión aprox.</th></tr>${v.zonas_sugeridas.map(z=>`<tr><td>${z.icono||""} <strong>${z.nombre}</strong></td><td>${z.razon}</td><td>${z.ubicacion||"—"}</td><td>$${(z.inversion_mxn||0).toLocaleString()} MXN</td></tr>`).join("")}</table>`:"";
+    const kpiBlock=v.kpis?`<h3>📊 KPIs ESPERADOS</h3><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:6px 0 12px">${[["Ocupación",v.kpis.ocupacion],["Precio/noche",v.kpis.precio_noche],["Ingresos/año",v.kpis.ingresos_anuales],["Eventos/año",v.kpis.eventos_ano],["ROI estimado",v.kpis.roi_estimado]].map(([l,val])=>`<div style="background:#f0f7f0;border-radius:5px;padding:6px;text-align:center"><div style="font-size:11px;font-weight:bold;color:#2d6a27">${val||"—"}</div><div style="font-size:7px;color:#789060;text-transform:uppercase">${l}</div></div>`).join("")}</div>`:"";
+    const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Master Plan — ${v.nombre}</title>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:Georgia,serif;color:#1a1a1a;font-size:10px}
+.cover{background:linear-gradient(135deg,#1a3a1a,#2d6a27 55%,#1a3a1a);color:#fff;padding:40px 44px;page-break-after:always}
+.cover h1{font-size:24px;margin-bottom:4px}.cover .lema{font-size:13px;font-style:italic;color:#F5C842;margin-bottom:7px}
+.cover h2{font-size:10.5px;font-weight:400;opacity:.8;line-height:1.65;margin-bottom:12px}
+.meta{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:9px}
+.val{font-size:15px;font-weight:700;color:#F5C842}.lbl{font-size:7px;opacity:.6;text-transform:uppercase;letter-spacing:1px}
+.concept{background:rgba(255,255,255,.12);border:1px solid rgba(245,200,66,.3);border-radius:7px;padding:10px 14px;margin-top:9px;font-size:10.5px;line-height:1.75;font-style:italic}
+.model{background:rgba(255,255,255,.08);border-radius:6px;padding:7px 11px;margin-top:8px;font-size:9px;display:flex;gap:16px}
+.utm{background:rgba(255,255,255,.07);border-radius:6px;padding:6px 10px;margin-top:7px;font-size:8px;line-height:1.7}
+.topo{background:rgba(255,255,255,.06);border-radius:6px;padding:6px 10px;margin-top:6px;display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.tv{font-size:14px;font-weight:700;color:#F5C842}.tl{font-size:6.5px;opacity:.6;text-transform:uppercase}
+.content{padding:24px 38px}
+h3{font-size:10.5px;color:#1a5c1a;margin:12px 0 4px;border-bottom:1px solid #d0ecc0;padding-bottom:2px}h4{font-size:9.5px}
+p{margin:0 0 6px;line-height:1.7}table{width:100%;border-collapse:collapse;margin:3px 0 9px;font-size:9px}
+th{background:#2d6a27;color:#fff;padding:3px 5px;text-align:left;font-size:7.5px}td{padding:2.5px 5px;border-bottom:1px solid #eee;vertical-align:top}
+.map-c{margin:7px 0;border:1px solid #cde;border-radius:4px;overflow:hidden}.map-c img{width:100%;display:block}
+.map-cap{background:#f0f7f0;padding:3.5px 7px;font-size:7px;color:#456;display:flex;justify-content:space-between}
+.chip{display:inline-block;padding:2px 6px;border-radius:9px;font-size:8px;margin:2px;background:#e8f5e2;color:#1a5c1a;font-weight:600}
+.hl{background:#fef9e7;border-left:3px solid #D4A853;border-radius:0 5px 5px 0;padding:7px 10px;margin:5px 0;font-style:italic;font-size:10px}
+.footer{margin-top:16px;padding-top:7px;border-top:1px solid #ddd;font-size:7px;color:#999;display:flex;justify-content:space-between}
+@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.cover{-webkit-print-color-adjust:exact}}</style></head><body>
+<div class="cover">
+  <div style="font-size:7px;opacity:.4;text-transform:uppercase;letter-spacing:3px;margin-bottom:7px">Farm Hotel B&B · Owner Operator · Los Altos de Jalisco · UTM WGS84</div>
+  <h1>${v.nombre}</h1>${v.lema?`<div class="lema">"${v.lema}"</div>`:""}
+  <h2>${v.descripcion}</h2>
+  ${v.concepto_paisajistico?`<div class="concept">🌄 ${v.concepto_paisajistico}</div>`:""}
+  <div class="model">
+    <span>🏡 Casa owner: 1 (~280m²)</span><span>🛖 Cabañas huéspedes: 3-4</span><span>👥 Máx 6-8 huéspedes</span><span>🍽️ B&B + cenas harvest</span>
+  </div>
+  <div class="meta">
+    <div><div class="val">${(Number(area)/10000).toFixed(2)} ha</div><div class="lbl">Área</div></div>
+    <div><div class="val">${v.zonas?.length||0}</div><div class="lbl">Zonas</div></div>
+    <div><div class="val">${trees.length}</div><div class="lbl">Árboles</div></div>
+    <div><div class="val">${lsc?.miradores?.length||0}</div><div class="lbl">Miradores</div></div>
+    <div><div class="val">${st?st.pctHighView+"%":"—"}</div><div class="lbl">Vista alta</div></div>
+    <div><div class="val">$${((v.inversion_total_mxn||0)/1e6).toFixed(1)}M</div><div class="lbl">MXN</div></div>
+  </div>
+  ${st?`<div class="topo"><div><div class="tv">${st.pctFlat}%</div><div class="tl">Plano</div></div><div><div class="tv">${st.pctHighView}%</div><div class="tl">Vista alta</div></div><div><div class="tv">${st.pctHidden}%</div><div class="tl">Oculto</div></div><div><div class="tv">${st.elevRange}</div><div class="tl">Altitud</div></div></div>`:""}
+  <div class="utm">📍 UTM WGS84 Zona ${utmC?.zone||""}${utmC?.hem||""} · Centro: ${utmC?.str||"N/A"} · SW: ${utmSW?.str||"N/A"} · NE: ${utmNE?.str||"N/A"}</div>
+</div>
+<div class="content">
+  <h3>PLANO TOPOGRÁFICO + CUENCAS VISUALES + ZONIFICACIÓN</h3>
+  ${mapImg?`<div class="map-c"><img src="${mapImg}"/><div class="map-cap"><span>🟢 Plano · 🟡 Suave · 🔴 Pendiente · 🔭 Mirador · 🔵 Escorrentía · 🛖 Cabañas · 🏡 Owner · 🍽️ Harvest</span><span>UTM Z${utmC?.zone||""}${utmC?.hem||""}</span></div></div>`:""}
+  ${v.secuencia_llegada?`<h3>🚗 SECUENCIA DE LLEGADA</h3><div class="hl">${v.secuencia_llegada}</div>`:""}
+  ${v.cabanas_descripcion?`<h3>🛖 LAS 3-4 CABAÑAS — EJES VISUALES ÚNICOS</h3><div class="hl">${v.cabanas_descripcion}</div>`:""}
+  ${v.desayuno_harvest?`<h3>🍽️ DESAYUNO B&B + CENAS DE HARVEST</h3><div class="hl">${v.desayuno_harvest}</div>`:""}
+  ${v.privacidad_owner?`<h3>🔐 PRIVACIDAD DEL OWNER-OPERATOR</h3><p>${v.privacidad_owner}</p>`:""}
+  ${v.paleta_material?`<h3>🪨 PALETA DE MATERIALES — LOS ALTOS DE JALISCO</h3><p>${v.paleta_material}</p>`:""}
+  <h3>ZONIFICACIÓN POR CIRCUITO</h3>${circuitBlocks}
+  ${sugBlock}${kpiBlock}
+  ${v.fases?.length?`<h3>PLAN DE FASES</h3><table><tr><th>#</th><th>Nombre</th><th>Dur.</th><th>Zonas</th><th>Descripción</th><th>Inversión</th></tr>${v.fases.map(f=>`<tr><td style="color:#8B6914;font-weight:bold">${f.fase}</td><td>${f.nombre}</td><td>${f.duracion}</td><td style="font-size:7.5px">${(f.zonas||[]).join(", ")}</td><td style="font-size:8px">${f.descripcion||""}</td><td>$${(f.inversion_mxn||0).toLocaleString()}</td></tr>`).join("")}<tr style="background:#f5f5f5;font-weight:700"><td colspan="5">TOTAL</td><td>$${(v.inversion_total_mxn||0).toLocaleString()} MXN</td></tr></table>`:""}
+  ${v.consideraciones?.length?`<h3>CONSIDERACIONES</h3>${v.consideraciones.map(c=>`<p>• ${c}</p>`).join("")}`:""}
+  ${v.ventajas?.length?`<h3>VENTAJAS</h3><p>${v.ventajas.map(x=>`<span class="chip">${x}</span>`).join("")}</p>`:""}
+  <div class="footer"><span>RanchoPlan IA · Farm Hotel B&B Owner-Operator · DEM+Viewshed+Hidrología · ${new Date().toLocaleDateString("es-MX",{day:"2-digit",month:"long",year:"numeric"})}</span><span>UTM WGS84 Z${utmC?.zone||""}${utmC?.hem||""} · Los Altos de Jalisco, México</span></div>
+</div></body></html>`;
+    const blob=new Blob([html],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;a.download=`MasterPlan_FarmHotel_${v.nombre.replace(/\s+/g,"_")}.html`;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+    const w=window.open("","_blank");if(w){w.document.write(html);w.document.close();setTimeout(()=>w.print(),1200);}
+  };
+
+  const exportKML=()=>{
+    const v=masterPlan?.variantes[selV],lsc=analysis?.landscape;
+    const kmlPath=`<Placemark><n>Recorrido GPS</n><Style><LineStyle><color>ffF5C842</color><width>3</width></LineStyle></Style><LineString><coordinates>${points.map(p=>`${p.lng},${p.lat},${p.alt||0}`).join(" ")}</coordinates></LineString></Placemark>`;
+    const kmlTr=trees.map(t=>`<Placemark><n>${t.icon} ${t.name}</n><description><![CDATA[${t.typeLabel} ${t.size}<br>UTM: ${latLngToUTM(t.lat,t.lng).str}]]></description><Point><coordinates>${t.lng},${t.lat},0</coordinates></Point></Placemark>`).join("");
+    const kmlPo=pois.map(p=>`<Placemark><n>${p.icon} ${p.label}</n><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>`).join("");
+    const kmlM=(lsc?.miradores||[]).map((m,i)=>`<Placemark><n>🔭 Mirador ${i+1} — ${m.viewQuality}</n><Point><coordinates>${m.lng},${m.lat},0</coordinates></Point></Placemark>`).join("");
+    dlBlob(`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><n>RanchoPlan — ${v?.nombre||"Farm Hotel"}</n><Folder><n>GPS</n>${kmlPath}</Folder><Folder><n>POIs</n>${kmlPo}</Folder><Folder><n>Árboles</n>${kmlTr}</Folder><Folder><n>Miradores</n>${kmlM}</Folder></Document></kml>`,"RanchoPlan_FarmHotel.kml","application/vnd.google-earth.kml+xml");
+  };
+
+  // Derived
+  const distVal=points.length>1?Math.round(totalDist(points)||0):0;
+  const b2=bnds(points);
+  const areaVal=b2&&!isNaN(b2.minLat)?Math.round(((b2.maxLat-b2.minLat)*111000*(b2.maxLng-b2.minLng)*111000*Math.cos(b2.minLat*Math.PI/180))||0):0;
+  const lastPt=points.length?points[points.length-1]:null;
+  const utmLive=lastPt&&!isNaN(lastPt.lat)?latLngToUTM(lastPt.lat,lastPt.lng):null;
+  const st=analysis?.landscape?.stats,lsc=analysis?.landscape;
+
+  // ── RENDER ──────────────────────────────────────────────────────────────
+  return(
+    <div style={{minHeight:"100vh",background:"#0f1a0a",color:"#e8ead4",fontFamily:"Georgia,serif"}}>
+
+      {/* HEADER */}
+      <div className="safe-top" style={{background:"linear-gradient(180deg,#1a2e1a,#0f1a0a)",borderBottom:"1px solid #2d4a1e",padding:"9px 13px",display:"flex",alignItems:"center",gap:"8px"}}>
+        <span style={{fontSize:"18px"}}>🏡</span>
+        <div style={{flex:1}}>
+          <div style={{fontSize:"14px",fontWeight:"bold",color:"#F5C842",letterSpacing:"1px"}}>RanchoPlan IA</div>
+          <div style={{fontSize:"7px",color:"#789060",textTransform:"uppercase",letterSpacing:"2px"}}>Farm Hotel B&B · Owner Operator · Los Altos de Jalisco</div>
+        </div>
+        {phase!=="home"&&<button onClick={resetAll} style={{background:"transparent",border:"1px solid #3a5a2a",color:"#aac080",padding:"4px 9px",borderRadius:"14px",cursor:"pointer",fontSize:"9.5px"}}>← Inicio</button>}
+      </div>
+
+      {error&&<div style={{background:"#4a1010",border:"1px solid #8b2020",margin:"6px 11px",padding:"7px 11px",borderRadius:"6px",fontSize:"10.5px",color:"#ffaaaa"}}>⚠️ {error}<button onClick={()=>setError("")} style={{float:"right",background:"none",border:"none",color:"#ffaaaa",cursor:"pointer",fontSize:"14px"}}>✕</button></div>}
+
+      {/* ═══ HOME ═══ */}
+      {phase==="home"&&<div style={{maxWidth:"420px",margin:"0 auto",padding:"18px 12px"}}>
+        <div style={{textAlign:"center",marginBottom:"16px"}}>
+          <div style={{fontSize:"42px",marginBottom:"5px"}}>🏔️</div>
+          <h1 style={{fontSize:"19px",color:"#F5C842",marginBottom:"4px"}}>RanchoPlan IA</h1>
+          <div style={{fontSize:"10.5px",color:"#c0a840",fontStyle:"italic",marginBottom:"5px"}}>Farm Hotel B&B · Owner Operator</div>
+          <p style={{color:"#8a9a70",fontSize:"10px",lineHeight:"1.7"}}>GPS · DEM · Viewshed · 7 Circuitos · Zonas sugeridas</p>
+        </div>
+
+        {recovery&&<div style={{background:"linear-gradient(135deg,#2a1a0a,#4a3010)",border:"2px solid #D4A853",borderRadius:"10px",padding:"10px 12px",marginBottom:"12px",animation:"fadeIn .5s ease"}}>
+          <div style={{fontSize:"10.5px",color:"#F5C842",fontWeight:"bold",marginBottom:"4px"}}>⚡ Sesión anterior detectada</div>
+          <div style={{fontSize:"9.5px",color:"#c0a870",lineHeight:"1.6",marginBottom:"6px"}}>Hay datos de un recorrido previo guardados.</div>
+          <div style={{display:"flex",gap:"6px"}}>
+            <button onClick={recoverSess} style={{flex:2,background:"linear-gradient(135deg,#8B6914,#D4A853)",color:"#1a1a0a",border:"none",padding:"7px",borderRadius:"6px",cursor:"pointer",fontSize:"10.5px",fontWeight:"bold"}}>⚡ Recuperar</button>
+            <button onClick={()=>setRecovery(false)} style={{flex:1,background:"transparent",color:"#789060",border:"1px solid #3a3a1a",padding:"7px",borderRadius:"6px",cursor:"pointer",fontSize:"9.5px"}}>Ignorar</button>
+          </div>
+        </div>}
+
+
+        {/* IMPORT PANEL — HOME */}
+        <div style={{background:"#0f1a2a",border:"1px solid #2a4a6a",borderRadius:"9px",padding:"10px",marginBottom:"10px"}}>
+          <div style={{fontSize:"8px",color:"#5a9ad4",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"6px",fontWeight:"bold"}}>📥 Importar recorrido guardado</div>
+          <div style={{fontSize:"9px",color:"#a0b8d0",lineHeight:"1.6",marginBottom:"7px"}}>
+            Si tenías datos en otra URL (Vercel, Glitch, etc.), expórtalos desde allá y sube los archivos aquí. Acepta GPX + CSV de árboles + CSV de POIs + CSV de recorrido.
+          </div>
+          <input ref={importRef} type="file" accept=".gpx,.csv,.GPX,.CSV" multiple onChange={handleImport} style={{display:"none"}}/>
+          <button onClick={()=>importRef.current?.click()} style={{width:"100%",background:"linear-gradient(135deg,#1a3a5a,#2a6a9a)",color:"#fff",border:"none",padding:"9px",borderRadius:"7px",cursor:"pointer",fontSize:"11px",fontWeight:"bold"}}>
+            📥 Seleccionar archivos (GPX / CSV)
+          </button>
+          <div style={{fontSize:"7.5px",color:"#3a5a7a",marginTop:"5px",textAlign:"center"}}>Puedes subir varios archivos a la vez — se combinan automáticamente</div>
+        </div>
+
+        {sessions.length>0&&<>
+          <button onClick={()=>setShowSessions(v=>!v)} style={{width:"100%",background:"#1a2e1a",color:"#a0c080",border:"1px solid #3a5a2a",padding:"7px 11px",borderRadius:"8px",cursor:"pointer",fontSize:"10px",marginBottom:"6px",display:"flex",justifyContent:"space-between"}}>
+            <span>📂 Sesiones guardadas ({sessions.length})</span><span>{showSessions?"▲":"▼"}</span>
+          </button>
+          {showSessions&&<div style={{background:"#1a2e1a",borderRadius:"8px",padding:"6px",marginBottom:"10px",maxHeight:"160px",overflowY:"auto"}}>
+            {sessions.map(s=>(
+              <div key={s.id} style={{display:"flex",gap:"5px",alignItems:"center",padding:"5px",borderBottom:"1px solid #2a3a1a",fontSize:"9.5px"}}>
+                <div style={{flex:1}}><div style={{color:"#c0d080",fontWeight:"bold"}}>{s.name}</div><div style={{color:"#5a7050",fontSize:"8px"}}>{s.pointCount}pts · {s.treeCount}🌳 · {s.poiCount}📍 · {new Date(s.savedAt).toLocaleDateString("es-MX")}</div></div>
+                <button onClick={()=>loadSess(s)} style={{background:"#2d5a27",color:"#fff",border:"none",padding:"3px 7px",borderRadius:"4px",cursor:"pointer",fontSize:"8.5px"}}>Cargar</button>
+                <button onClick={()=>{delS(s.id);setSessions(loadL());}} style={{background:"#3a1010",color:"#ff9090",border:"none",padding:"3px 5px",borderRadius:"4px",cursor:"pointer",fontSize:"8.5px"}}>✕</button>
+              </div>
+            ))}
+          </div>}
+        </>}
+
+        {/* Modelo confirmado */}
+        <div style={{background:"linear-gradient(135deg,#1a2e1a,#1a2a10)",border:"1px solid #3a6a2a",borderRadius:"9px",padding:"10px",marginBottom:"10px"}}>
+          <div style={{fontSize:"8px",color:"#F5C842",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"7px"}}>🏡 Modelo confirmado</div>
+          {[["🏡","Tu casa","1 residencia principal grande — zona alta, acceso propio, privacidad total"],["🛖","Cabañas","3-4 para huéspedes — cada una con vista única"],["🍽️","Operación","B&B — desayuno incluido + cenas harvest opcionales"],["👥","Capacidad","Máx 6-8 huéspedes simultáneos — íntimo y exclusivo"],["🎯","Huéspedes","Parejas · Familias · Corporativos · Foodies"],["🐄","Experiencia","Ordeña en vivo · Recoger huevos · Borregos pastando"]].map(([ic,lbl,val])=>(
+            <div key={lbl} style={{display:"flex",gap:"5px",marginBottom:"4px",fontSize:"9.5px"}}>
+              <span style={{width:"18px"}}>{ic}</span><span style={{color:"#789060",minWidth:"65px",flexShrink:0}}>{lbl}:</span><span style={{color:"#c0d080"}}>{val}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* 7 Circuitos */}
+        <div style={{background:"#1a2010",border:"1px solid #3a4a10",borderRadius:"9px",padding:"10px",marginBottom:"10px"}}>
+          <div style={{fontSize:"8px",color:"#c0d060",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"6px"}}>7 Circuitos del farm hotel</div>
+          {CIRCUITS.map(c=>(
+            <div key={c.id} style={{display:"flex",gap:"6px",alignItems:"center",marginBottom:"4px"}}>
+              <span style={{fontSize:"13px"}}>{c.icon}</span>
+              <div style={{flex:1}}><span style={{fontSize:"9.5px",fontWeight:"bold",color:c.color}}>{c.label}</span><span style={{fontSize:"8.5px",color:"#5a7050",marginLeft:"5px"}}>{c.desc}</span></div>
+              <span style={{fontSize:"7.5px",color:"#4a6a3a"}}>{ZONES.filter(z=>z.circuit===c.id).length} zonas</span>
+            </div>
+          ))}
+          <div style={{fontSize:"8px",color:"#4a6a3a",marginTop:"6px",paddingTop:"5px",borderTop:"1px solid #2a3a1a"}}>💡 La IA también sugiere zonas adicionales viables para tu predio</div>
+        </div>
+
+        <div style={{display:"flex",flexDirection:"column",gap:"8px",marginBottom:"10px"}}>
+          <button onClick={()=>{setPhase("tracking");startGPS();}} style={{background:"linear-gradient(135deg,#2d5a27,#3d7a35)",color:"#fff",border:"none",padding:"13px",borderRadius:"10px",fontSize:"13px",cursor:"pointer",fontWeight:"bold"}}>📍 Iniciar Levantamiento GPS</button>
+          <button onClick={()=>{setPhase("tracking");startDemo();}} style={{background:"#1a2e1a",color:"#ccd8a0",border:"1px solid #3a5a2a",padding:"10px",borderRadius:"10px",fontSize:"10.5px",cursor:"pointer"}}>🎭 Demo — simulación completa</button>
+        </div>
+
+        <div style={{background:"#1a2e1a",borderRadius:"9px",padding:"10px"}}>
+          <div style={{fontSize:"8px",color:"#789060",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"6px"}}>Protocolo en campo</div>
+          {["1. Camina el perímetro completo","2. Recorre interior en franjas N-S cada 8-10m","3. 🌳 Marca cada árbol majestuoso — son el corazón del diseño","4. 🔭 Marca miradores — puntos donde la vista se abre","5. 📍 Marca accesos, agua, construcciones, límites","6. 🖼️ Sube fotos de farm hotels de referencia","7. Con 12+ puntos se activa análisis DEM + viewshed","8. 💾 Auto-guardado cada 5 puntos y al minimizar la app"].map((t,i)=>(
+            <div key={i} style={{fontSize:"10px",color:"#8a9a70",marginBottom:"3px"}}>{t}</div>
+          ))}
+        </div>
+      </div>}
+
+      {/* ═══ TRACKING ═══ */}
+      {phase==="tracking"&&<div style={{padding:"9px",maxWidth:"460px",margin:"0 auto"}}>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:"4px",marginBottom:"6px"}}>
+          {[[points.length,"PUNTOS"],[(isNaN(distVal)?0:distVal)+"m","RECORRIDO"],[isNaN(areaVal/10000)?"—":(areaVal/10000).toFixed(2)+"ha","ÁREA"],[trees.length+"🌳 "+pois.length+"📍","MARCAS"]].map(([v2,l])=>(
+            <div key={l} style={{background:"#1a2e1a",borderRadius:"5px",padding:"5px",textAlign:"center"}}>
+              <div style={{fontSize:"12px",fontWeight:"bold",color:"#F5C842"}}>{v2}</div>
+              <div style={{fontSize:"7px",color:"#789060"}}>{l}</div>
+            </div>
+          ))}
+        </div>
+
+        {utmLive&&<div style={{background:"#1a2e1a",borderRadius:"5px",padding:"4px 8px",marginBottom:"5px",fontSize:"8px",display:"flex",gap:"4px",alignItems:"center"}}>
+          <span style={{color:"#F5C842"}}>📍</span><span style={{fontFamily:"monospace",color:"#a0c080",flex:1}}>{utmLive.str}</span>
+          {analysis&&<span style={{color:"#4CAF50",fontSize:"7.5px"}}>✅ DEM+Vista</span>}
+          {saveStatus==="saved"&&<span style={{color:"#4CAF50",fontSize:"7.5px"}}>💾 Guardado</span>}
+        </div>}
+
+        <div style={{background:"#1a2010",border:"1px solid #3a4a10",borderRadius:"6px",padding:"5px 8px",marginBottom:"5px",display:"flex",gap:"5px",alignItems:"center"}}>
+          <input value={sessionName} onChange={e=>setSessionName(e.target.value)} placeholder="Nombre del recorrido…" style={{flex:1,background:"transparent",border:"none",color:"#c0d080",fontSize:"10px",outline:"none"}}/>
+          <button onClick={saveManual} style={{background:"#2a3a10",color:"#a0c060",border:"1px solid #4a6a10",padding:"3px 8px",borderRadius:"4px",cursor:"pointer",fontSize:"8.5px",flexShrink:0}}>{saveStatus==="saved"?"✅":saveStatus==="error"?"❌":"💾"}</button>
+        </div>
+
+        <div style={{display:"flex",gap:"4px",marginBottom:"5px",flexWrap:"wrap"}}>
+          {isTracking
+            ?<button onClick={demoMode?stopDemo:stopGPS} style={{background:"#8b2020",color:"#fff",border:"none",padding:"8px 11px",borderRadius:"6px",cursor:"pointer",fontSize:"10.5px",fontWeight:"bold"}}>⏹ Pausar</button>
+            :<button onClick={demoMode?startDemo:startGPS} style={{background:"#2d5a27",color:"#fff",border:"none",padding:"8px 11px",borderRadius:"6px",cursor:"pointer",fontSize:"10.5px"}}>▶ Continuar</button>
+          }
+          <button onClick={markTree} style={{flex:1,background:"linear-gradient(135deg,#1a4a1a,#2a7a2a)",color:"#a0e080",border:"2px solid #3a8a3a",padding:"8px 5px",borderRadius:"6px",cursor:"pointer",fontSize:"10.5px",fontWeight:"bold"}}>🌳 Árbol</button>
+          <button onClick={markPOI} style={{flex:1,background:"linear-gradient(135deg,#4a2a0a,#8a5a1a)",color:"#e0c080",border:"2px solid #8a5a0a",padding:"8px 5px",borderRadius:"6px",cursor:"pointer",fontSize:"10.5px",fontWeight:"bold"}}>📍 POI</button>
+          {points.length>=12&&!isTracking&&<button onClick={generatePlan} disabled={loading} style={{background:loading?"#2a3a1a":"linear-gradient(135deg,#8B6914,#F5C842)",color:loading?"#789060":"#1a1a0a",border:"none",padding:"8px 11px",borderRadius:"6px",cursor:loading?"not-allowed":"pointer",fontSize:"10.5px",fontWeight:"bold"}}>{loading?"⏳":"🤖 Plan"}</button>}
+        </div>
+
+
+        {/* API KEY PANEL */}
+        <div style={{background:apiKey?"#0a1a0a":"#2a1a0a",border:apiKey?"1px solid #2a4a1a":"2px solid #D4A853",borderRadius:"7px",padding:"6px 9px",marginBottom:"5px"}}>
+          <div style={{display:"flex",alignItems:"center",gap:"6px",marginBottom:showApiInput?"6px":"0"}}>
+            <span style={{fontSize:"9px",color:apiKey?"#4CAF50":"#D4A853",fontWeight:"bold"}}>{apiKey?"🔑 API key guardada":"🔑 API key requerida"}</span>
+            {apiKey&&<span style={{fontSize:"7.5px",color:"#4a7a4a",flex:1}}>sk-ant-...{apiKey.slice(-6)}</span>}
+            <button onClick={()=>setShowApiInput(v=>!v)} style={{background:"#2a3a10",color:"#a0c060",border:"1px solid #4a6a10",padding:"2px 8px",borderRadius:"9px",cursor:"pointer",fontSize:"8px"}}>{showApiInput?"Cerrar":apiKey?"Cambiar":"Ingresar"}</button>
+          </div>
+          {showApiInput&&<div>
+            <input
+              type="password"
+              value={apiKey}
+              onChange={e=>saveApiKey(e.target.value)}
+              placeholder="sk-ant-api03-..."
+              style={{width:"100%",background:"#0f1f0f",border:"1px solid #4a6a10",borderRadius:"5px",padding:"5px 8px",color:"#c0e080",fontSize:"10px",outline:"none",fontFamily:"monospace",marginBottom:"4px"}}
+            />
+            <div style={{fontSize:"7.5px",color:"#5a7a4a",lineHeight:"1.5"}}>
+              Obtén tu key en <strong style={{color:"#a0c060"}}>console.anthropic.com</strong> → API Keys → Create Key.<br/>
+              Se guarda solo en este dispositivo. Nunca se envía a ningún servidor tuyo.
+            </div>
+          </div>}
+        </div>
+        {/* Ref images */}
+        <div style={{background:"#1a2510",border:"1px solid #4a5a20",borderRadius:"7px",padding:"6px 8px",marginBottom:"5px"}}>
+          <div style={{display:"flex",alignItems:"center",gap:"6px",marginBottom:"3px"}}>
+            <span style={{fontSize:"9px",color:"#c0d060",fontWeight:"bold"}}>🖼️ Referencias estéticas</span>
+            <button onClick={()=>imgRef.current?.click()} style={{background:"#2a3a10",color:"#a0c060",border:"1px solid #4a6a20",padding:"2px 7px",borderRadius:"9px",cursor:"pointer",fontSize:"8.5px"}}>+ Foto</button>
+            <input ref={imgRef} type="file" accept="image/*" multiple onChange={handleImgs} style={{display:"none"}}/>
+          </div>
+          {refImages.length===0
+            ?<div style={{fontSize:"8px",color:"#5a7040"}}>Sube fotos de farm hotels → la IA las usa como referencia visual</div>
+            :<div style={{display:"flex",gap:"3px",flexWrap:"wrap"}}>
+              {refImages.map((img,i)=>(
+                <div key={i} style={{position:"relative"}}>
+                  <img src={img.dataUrl} alt="" style={{width:"40px",height:"40px",objectFit:"cover",borderRadius:"4px",border:"1px solid #4a6a20"}}/>
+                  <button onClick={()=>setRefImages(p=>p.filter((_,j)=>j!==i))} style={{position:"absolute",top:"-3px",right:"-3px",background:"#8b2020",color:"#fff",border:"none",borderRadius:"50%",width:"12px",height:"12px",fontSize:"7px",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>✕</button>
+                </div>
+              ))}
+            </div>
+          }
+        </div>
+
+        {/* Exports panel */}
+        {points.length>0&&<div style={{background:"#0f1a0a",border:"1px solid #2a4a1a",borderRadius:"7px",marginBottom:"5px",overflow:"hidden"}}>
+          <button onClick={()=>setShowExports(v=>!v)} style={{width:"100%",background:"transparent",border:"none",padding:"7px 10px",color:"#a0c060",cursor:"pointer",fontSize:"9px",display:"flex",justifyContent:"space-between"}}>
+            <span>📦 Exportar datos de campo</span><span style={{fontSize:"7.5px",color:"#5a7050"}}>{showExports?"▲":"▼"}</span>
+          </button>
+          {showExports&&<div style={{padding:"4px 8px 8px",display:"flex",flexDirection:"column",gap:"4px"}}>
+            <div style={{fontSize:"7.5px",color:"#5a7050",marginBottom:"4px"}}>Disponible en cualquier momento</div>
+            <input ref={importRef} type="file" accept=".gpx,.csv,.GPX,.CSV" multiple onChange={handleImport} style={{display:"none"}}/>
+            <button onClick={()=>importRef.current?.click()} style={{display:"flex",alignItems:"center",gap:"6px",padding:"7px 9px",borderRadius:"6px",cursor:"pointer",fontSize:"10px",textAlign:"left",background:"linear-gradient(135deg,#1a3a5a,#2a6a9a)",color:"#fff",border:"none",width:"100%"}}>
+              <span style={{fontSize:"15px"}}>📥</span><div><div style={{fontWeight:"bold"}}>Importar GPX / CSV</div><div style={{fontSize:"7.5px",opacity:.75}}>Cargar recorrido, árboles y POIs desde archivos</div></div>
+            </button>
+            {[
+              {fn:doExportGPX,icon:"🗺️",label:"GPX",sub:`Google Earth · QGIS · Garmin · ${points.length} pts`,s:{background:"linear-gradient(135deg,#1a3a6a,#2a5a9a)",color:"#fff",border:"none"}},
+              {fn:doExportPtsCSV,icon:"📡",label:"CSV Recorrido",sub:`${points.length} pts · lat,lng,alt,precisión`,s:{background:"#1a2a1a",color:"#a0c060",border:"1px solid #2a4a1a"}},
+              {fn:doExportTreeCSV,icon:"🌳",label:"CSV Árboles",sub:`${trees.length} árboles · especie,tamaño,UTM`,s:{background:trees.length?"#1a2a0a":"#111",color:trees.length?"#a0c060":"#3a4a3a",border:`1px solid ${trees.length?"#3a5a1a":"#1a2a1a"}`},disabled:!trees.length},
+              {fn:doExportPOICSV,icon:"📍",label:"CSV POIs",sub:`${pois.length} POIs · tipo,nombre,UTM`,s:{background:pois.length?"#2a1a0a":"#111",color:pois.length?"#e0c060":"#3a3a2a",border:`1px solid ${pois.length?"#5a3a0a":"#1a2a1a"}`},disabled:!pois.length},
+            ].map(({fn,icon,label,sub,s,disabled})=>(
+              <button key={label} onClick={fn} disabled={disabled} style={{display:"flex",alignItems:"center",gap:"6px",padding:"7px 9px",borderRadius:"6px",cursor:disabled?"not-allowed":"pointer",fontSize:"10px",textAlign:"left",...s}}>
+                <span style={{fontSize:"15px"}}>{icon}</span><div><div style={{fontWeight:"bold"}}>{label}</div><div style={{fontSize:"7.5px",opacity:.75}}>{sub}</div></div>
+              </button>
+            ))}
+          </div>}
+        </div>}
+
+        <div style={{display:"flex",gap:"4px",marginBottom:"5px"}}>
+          <button onClick={resetGPS} disabled={isTracking} style={{background:isTracking?"#111":"#2a1a0a",color:isTracking?"#444":"#e09050",border:`2px solid ${isTracking?"#222":"#6a3a10"}`,padding:"6px 10px",borderRadius:"6px",cursor:isTracking?"not-allowed":"pointer",fontSize:"10px",fontWeight:"bold"}}>🔄 Reiniciar</button>
+          <div style={{flex:1,fontSize:"8px",color:"#5a6a50",display:"flex",alignItems:"center"}}>{isTracking?"Pausa primero":points.length?`${points.length} pts guardados`:"Sin recorrido"}</div>
+        </div>
+
+        {/* Map layers */}
+        <div style={{display:"flex",gap:"3px",marginBottom:"5px"}}>
+          {[["dem","🗺 DEM"],["slope","📐 Pend"],["solar","☀️ Sol"],["hidro","💧 Agua"],["vista","🔭 Vista"],["gps","📍 GPS"]].map(([id,lbl])=>(
+            <button key={id} onClick={()=>setMapLayer(id)} style={{flex:1,padding:"3px 1px",borderRadius:"4px",border:mapLayer===id?"2px solid #F5C842":"1px solid #1a3a1a",background:mapLayer===id?"#2d4a1e":"#1a2e1a",color:mapLayer===id?"#F5C842":"#789060",cursor:"pointer",fontSize:"7.5px"}}>
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        <div style={{display:"flex",alignItems:"center",gap:"5px",marginBottom:"4px",fontSize:"9px",color:isTracking?"#4CAF50":"#666"}}>
+          <div style={{width:"6px",height:"6px",borderRadius:"50%",background:isTracking?"#4CAF50":"#444",animation:isTracking?"pulse 1s infinite":"none"}}/>
+          {isTracking?(demoMode?"Simulando…":"📡 GPS activo"):points.length>=12?"✅ DEM+Viewshed listo":points.length>0?`${points.length}/12 pts mínimo`:"Inicia el recorrido"}
+        </div>
+
+        <canvas ref={cvRef} width={440} height={265} style={{width:"100%",borderRadius:"9px",background:"#0a1a0a",border:"1px solid #2a3a1a",display:"block",marginBottom:"5px"}}/>
+
+        {st&&<div style={{background:"#1a2e1a",borderRadius:"8px",padding:"8px",marginBottom:"5px"}}>
+          <div style={{fontSize:"9px",color:"#F5C842",marginBottom:"5px",textTransform:"uppercase",letterSpacing:"1px",fontWeight:"bold"}}>Análisis DEM + Paisajístico</div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:"4px",marginBottom:"5px"}}>
+            {[["🟢","Plano",st.pctFlat+"%"],["🟡","Suave",st.pctGentle+"%"],["🔴","Pend.",st.pctSteep+"%"],["🔭","Vista alta",st.pctHighView+"%"],["⬛","Oculto",st.pctHidden+"%"],["💧","Hídrico",st.sinkCount+" z"]].map(([ic,lbl,val])=>(
+              <div key={lbl} style={{background:"#0f1f0f",borderRadius:"5px",padding:"4px",textAlign:"center"}}>
+                <div>{ic}</div><div style={{fontSize:"11px",fontWeight:"bold",color:"#F5C842"}}>{val}</div>
+                <div style={{fontSize:"7px",color:"#789060"}}>{lbl}</div>
+              </div>
+            ))}
+          </div>
+          {lsc?.miradores?.length>0&&<div style={{background:"#0f1f0f",borderRadius:"5px",padding:"5px"}}>
+            <div style={{fontSize:"8px",color:"#F5C842",marginBottom:"2px"}}>🔭 {lsc.miradores.length} miradores detectados</div>
+            {lsc.miradores.map((m,i)=><div key={i} style={{fontSize:"8px",color:"#a0b870"}}>M{i+1}: {m.viewQuality} · {(m.viewScore*100).toFixed(0)}% · {m.slope?.toFixed(1)}% pend.</div>)}
+          </div>}
+        </div>}
+
+        {(trees.length>0||pois.length>0)&&<div style={{background:"#1a2e1a",borderRadius:"7px",padding:"7px",marginBottom:"4px"}}>
+          <div style={{fontSize:"8px",color:"#789060",marginBottom:"3px",textTransform:"uppercase"}}>Marcas ({trees.length}🌳 · {pois.length}📍)</div>
+          <div style={{maxHeight:"60px",overflowY:"auto"}}>
+            {[...trees.map(t=>({...t,_t:"tree"})),...pois.map(p=>({...p,_t:"poi"}))].map((item,i)=>(
+              <div key={i} style={{display:"flex",gap:"4px",alignItems:"center",fontSize:"9px",marginBottom:"2px",color:item._t==="tree"?"#a0c080":item.type==="mirador"?"#F5C842":"#e0a060"}}>
+                <span>{item.icon}</span><span style={{flex:1}}>{item.name||item.label}</span>
+                <span style={{fontFamily:"monospace",fontSize:"7px",color:"#5a7050"}}>{latLngToUTM(item.lat,item.lng).easting}E</span>
+              </div>
+            ))}
+          </div>
+        </div>}
+
+        {loading&&<div style={{textAlign:"center",padding:"12px",color:"#F5C842"}}>
+          <div style={{fontSize:"24px",animation:"spin 1s linear infinite",display:"inline-block"}}>⚙️</div>
+          <div style={{marginTop:"5px",fontSize:"10.5px"}}>Generando master plan farm hotel…</div>
+        </div>}
+      </div>}
+
+      {/* TREE MODAL */}
+      {treeModal&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.85)",display:"flex",alignItems:"flex-end",zIndex:200}}>
+        <div style={{background:"#1a2e1a",borderRadius:"16px 16px 0 0",padding:"14px 12px 24px",width:"100%",maxWidth:"460px",margin:"0 auto",border:"1px solid #3a5a2a",borderBottom:"none"}}>
+          <h3 style={{color:"#F5C842",textAlign:"center",marginBottom:"2px",fontSize:"13px"}}>🌳 Registrar Árbol</h3>
+          {pendingPos&&<p style={{color:"#5a9060",fontSize:"7.5px",textAlign:"center",marginBottom:"8px",fontFamily:"monospace"}}>{latLngToUTM(pendingPos.lat,pendingPos.lng).str}</p>}
+          <input value={treeName} onChange={e=>setTreeName(e.target.value)} placeholder="Nombre (opcional)…" style={{width:"100%",background:"#0f1f0f",border:"1px solid #2a3a1a",borderRadius:"5px",padding:"5px 8px",color:"#e8ead4",fontSize:"10.5px",outline:"none",marginBottom:"8px"}}/>
+          <div style={{fontSize:"8px",color:"#789060",marginBottom:"3px",textTransform:"uppercase"}}>Tipo *</div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:"3px",marginBottom:"8px"}}>
+            {TREE_TYPES.map(t=>(
+              <button key={t.id} onClick={()=>setTreeType(t.id)} style={{padding:"5px 2px",borderRadius:"5px",border:treeType===t.id?"2px solid #F5C842":"1px solid #2a3a1a",background:treeType===t.id?"#2d4a1e":"#0f1f0f",color:treeType===t.id?"#F5C842":"#8a9a70",cursor:"pointer",fontSize:"8.5px",textAlign:"center"}}>
+                <div style={{fontSize:"13px"}}>{t.icon}</div><div>{t.label}</div>
+              </button>
+            ))}
+          </div>
+          <div style={{fontSize:"8px",color:"#789060",marginBottom:"3px",textTransform:"uppercase"}}>Tamaño *</div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:"3px",marginBottom:"12px"}}>
+            {TREE_SIZES.map(s=>(
+              <button key={s.id} onClick={()=>setTreeSize(s.id)} style={{padding:"5px 2px",borderRadius:"5px",border:treeSize===s.id?"2px solid #F5C842":"1px solid #2a3a1a",background:treeSize===s.id?"#2d4a1e":"#0f1f0f",color:treeSize===s.id?"#F5C842":"#8a9a70",cursor:"pointer",fontSize:"8px",textAlign:"center"}}>
+                <div style={{fontWeight:"bold"}}>{s.label}</div><div style={{fontSize:"7px",opacity:.7}}>{s.sub}</div>
+              </button>
+            ))}
+          </div>
+          <div style={{display:"flex",gap:"6px"}}>
+            <button onClick={()=>setTreeModal(false)} style={{flex:1,padding:"8px",borderRadius:"6px",border:"1px solid #3a3a2a",background:"transparent",color:"#789060",cursor:"pointer",fontSize:"10.5px"}}>Cancelar</button>
+            <button onClick={confirmTree} style={{flex:2,padding:"8px",borderRadius:"6px",border:"none",background:treeType&&treeSize?"linear-gradient(135deg,#2d7a2d,#4aaa3a)":"#2a3a2a",color:treeType&&treeSize?"#fff":"#789060",cursor:treeType&&treeSize?"pointer":"not-allowed",fontSize:"11px",fontWeight:"bold"}}>🌳 Guardar</button>
+          </div>
+        </div>
+      </div>}
+
+      {/* POI MODAL */}
+      {poiModal&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.85)",display:"flex",alignItems:"flex-end",zIndex:200}}>
+        <div style={{background:"#1a2e1a",borderRadius:"16px 16px 0 0",padding:"14px 12px 24px",width:"100%",maxWidth:"460px",margin:"0 auto",border:"1px solid #5a4a1a",borderBottom:"none"}}>
+          <h3 style={{color:"#F5C842",textAlign:"center",marginBottom:"2px",fontSize:"13px"}}>📍 Punto de Interés</h3>
+          {pendingPos&&<p style={{color:"#9a7050",fontSize:"7.5px",textAlign:"center",marginBottom:"8px",fontFamily:"monospace"}}>{latLngToUTM(pendingPos.lat,pendingPos.lng).str}</p>}
+          <input value={poiName} onChange={e=>setPoiName(e.target.value)} placeholder="Nombre (opcional)…" style={{width:"100%",background:"#0f1f0f",border:"1px solid #2a3a1a",borderRadius:"5px",padding:"5px 8px",color:"#e8ead4",fontSize:"10.5px",outline:"none",marginBottom:"8px"}}/>
+          <div style={{fontSize:"8px",color:"#789060",marginBottom:"3px",textTransform:"uppercase"}}>Tipo *</div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:"3px",marginBottom:"12px"}}>
+            {POI_TYPES.map(t=>(
+              <button key={t.id} onClick={()=>setPoiType(t.id)} style={{padding:"6px 3px",borderRadius:"5px",border:poiType===t.id?"2px solid #F5C842":"1px solid #2a3a1a",background:poiType===t.id?"#3a3a0e":"#0f1f0f",color:poiType===t.id?"#F5C842":"#8a9a70",cursor:"pointer",fontSize:"8.5px",textAlign:"center"}}>
+                <div style={{fontSize:"16px"}}>{t.icon}</div><div>{t.label}</div>
+              </button>
+            ))}
+          </div>
+          <div style={{display:"flex",gap:"6px"}}>
+            <button onClick={()=>setPoiModal(false)} style={{flex:1,padding:"8px",borderRadius:"6px",border:"1px solid #3a3a2a",background:"transparent",color:"#789060",cursor:"pointer",fontSize:"10.5px"}}>Cancelar</button>
+            <button onClick={confirmPOI} style={{flex:2,padding:"8px",borderRadius:"6px",border:"none",background:poiType?"linear-gradient(135deg,#7a5a1a,#c09030)":"#2a3a2a",color:poiType?"#fff":"#789060",cursor:poiType?"pointer":"not-allowed",fontSize:"11px",fontWeight:"bold"}}>📍 Guardar</button>
+          </div>
+        </div>
+      </div>}
+
+      {/* ═══ MASTER PLAN ═══ */}
+      {phase==="masterplan"&&masterPlan&&<div style={{padding:"10px",maxWidth:"500px",margin:"0 auto"}}>
+        <h2 style={{fontSize:"13px",color:"#F5C842",marginBottom:"2px"}}>Master Plan Farm Hotel B&B</h2>
+        <p style={{color:"#789060",fontSize:"8px",marginBottom:"9px"}}>Owner-operator · {points.length} GPS · DEM+Viewshed · {trees.length}🌳 · {lsc?.miradores?.length||0} miradores</p>
+
+        <div style={{display:"flex",gap:"4px",marginBottom:"9px"}}>
+          {masterPlan.variantes.map((v2,i)=>(
+            <button key={i} onClick={()=>setSelV(i)} style={{flex:1,padding:"6px 2px",borderRadius:"6px",border:selV===i?"2px solid #F5C842":"1px solid #2a3a1a",background:selV===i?"#2d4a1e":"#1a2e1a",color:selV===i?"#F5C842":"#8a9a70",cursor:"pointer",fontSize:"7.5px",textAlign:"center"}}>
+              Opción {i+1}<div style={{fontWeight:"bold",marginTop:"1px",fontSize:"8px",color:selV===i?"#F5C842":"#aaa"}}>{(masterPlan.variantes[i].nombre||"").split(" ").slice(0,3).join(" ")}</div>
+            </button>
+          ))}
+        </div>
+
+        {(()=>{
+          const v=masterPlan.variantes[selV];if(!v)return null;
+          return <div className="fin">
+            {/* Lema + concepto */}
+            <div style={{background:"linear-gradient(135deg,#1a2e0a,#2a3a10)",border:"1px solid #4a6a20",borderRadius:"9px",padding:"10px",marginBottom:"6px"}}>
+              {v.lema&&<div style={{fontSize:"13px",color:"#F5C842",fontStyle:"italic",marginBottom:"4px"}}>"{v.lema}"</div>}
+              <div style={{fontSize:"9.5px",color:"#c0d080",lineHeight:"1.7",marginBottom:"4px"}}>{v.descripcion}</div>
+              {v.concepto_paisajistico&&<div style={{fontSize:"9px",color:"#a0b860",fontStyle:"italic",borderTop:"1px solid #3a5a1a",paddingTop:"4px"}}>🌄 {v.concepto_paisajistico}</div>}
+            </div>
+
+            {/* Cabañas descripción */}
+            {v.cabanas_descripcion&&<div style={{background:"#1a1a2a",border:"1px solid #4a4a8a",borderRadius:"9px",padding:"10px",marginBottom:"6px"}}>
+              <div style={{fontSize:"8px",color:"#8a8aD4",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"4px"}}>🛖 Las 3-4 cabañas — vistas únicas</div>
+              <div style={{fontSize:"9.5px",color:"#c0c0e0",lineHeight:"1.7"}}>{v.cabanas_descripcion}</div>
+            </div>}
+
+            {/* Desayuno harvest */}
+            {v.desayuno_harvest&&<div style={{background:"#1a1a0a",border:"1px solid #D4A853",borderRadius:"9px",padding:"10px",marginBottom:"6px"}}>
+              <div style={{fontSize:"8px",color:"#D4A853",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"4px"}}>🍽️ Desayuno B&B + cenas de harvest</div>
+              <div style={{fontSize:"9.5px",color:"#e0d0a0",lineHeight:"1.7"}}>{v.desayuno_harvest}</div>
+            </div>}
+
+            {/* Secuencia llegada */}
+            {v.secuencia_llegada&&<div style={{background:"#1a1a10",border:"1px solid #5a4a20",borderRadius:"9px",padding:"9px",marginBottom:"6px"}}>
+              <div style={{fontSize:"8px",color:"#c0a840",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"3px"}}>🚗 Secuencia de llegada</div>
+              <div style={{fontSize:"9.5px",color:"#c0b880",lineHeight:"1.7"}}>{v.secuencia_llegada}</div>
+            </div>}
+
+            {/* Privacidad owner */}
+            {v.privacidad_owner&&<div style={{background:"#0a1a2a",border:"1px solid #2a4a6a",borderRadius:"9px",padding:"9px",marginBottom:"6px"}}>
+              <div style={{fontSize:"8px",color:"#5a9ad4",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"3px"}}>🔐 Privacidad del owner</div>
+              <div style={{fontSize:"9.5px",color:"#a0c0e0",lineHeight:"1.7"}}>{v.privacidad_owner}</div>
+            </div>}
+
+            {/* Paleta */}
+            {v.paleta_material&&<div style={{background:"#1a1a10",border:"1px solid #4a4a20",borderRadius:"8px",padding:"8px",marginBottom:"6px"}}>
+              <div style={{fontSize:"8px",color:"#a0a060",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"2px"}}>🪨 Paleta de materiales</div>
+              <div style={{fontSize:"9px",color:"#c0c080",lineHeight:"1.6"}}>{v.paleta_material}</div>
+            </div>}
+
+            {/* Zonas por circuito */}
+            <div style={{marginBottom:"6px"}}>
+              {CIRCUITS.map(circuit=>{
+                const czones=v.zonas?.filter(z=>z.circuit===circuit.id)||[];
+                if(!czones.length)return null;
+                return <div key={circuit.id} style={{marginBottom:"7px"}}>
+                  <div style={{fontSize:"8px",color:circuit.color,textTransform:"uppercase",letterSpacing:"1px",marginBottom:"4px",fontWeight:"bold",display:"flex",alignItems:"center",gap:"4px"}}>
+                    <span>{circuit.icon}</span><span>{circuit.label}</span>
+                    <span style={{flex:1,height:"1px",background:circuit.color+"44"}}></span>
+                    <span style={{fontSize:"7px",opacity:.7}}>{czones.length} zonas</span>
+                  </div>
+                  {czones.map((z,i)=>(
+                    <div key={i} style={{background:"#1a2e1a",borderLeft:`3px solid ${ZONE_COLORS[z.id]||circuit.color}`,borderRadius:"5px",padding:"6px 7px",marginBottom:"3px"}}>
+                      <div style={{display:"flex",gap:"5px",alignItems:"flex-start"}}>
+                        <span style={{fontSize:"13px",flexShrink:0}}>{ZONE_ICONS[z.id]||"📍"}</span>
+                        <div style={{flex:1}}>
+                          <div style={{fontWeight:"bold",fontSize:"10px",color:"#c0d090",marginBottom:"1px"}}>{z.nombre}</div>
+                          <div style={{fontSize:"8px",color:"#789060",marginBottom:"1px"}}>📍 {z.ubicacion} · {(z.area_m2||0).toLocaleString()} m²</div>
+                          <div style={{fontSize:"9px",color:"#8a9870",lineHeight:"1.5",marginBottom:"1px"}}>{z.justificacion}</div>
+                          {z.eje_visual&&<div style={{fontSize:"8px",color:"#5a9a7a"}}>👁 <em>{z.eje_visual}</em></div>}
+                          {z.ocultamiento&&<div style={{fontSize:"8px",color:"#9a6a3a",marginTop:"1px"}}>⊘ {z.ocultamiento}</div>}
+                          {z.sensorial&&<div style={{fontSize:"8px",color:"#8a8a50",marginTop:"1px"}}>✨ {z.sensorial}</div>}
+                          {z.operacion&&<div style={{fontSize:"8px",color:"#5a7a9a",marginTop:"1px"}}>⚙️ {z.operacion}</div>}
+                        </div>
+                        <span style={{fontSize:"7px",color:z.prioridad==="alta"?"#F5C842":z.prioridad==="media"?"#a0c060":"#789060",flexShrink:0,textTransform:"uppercase",fontWeight:"bold"}}>{z.prioridad}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>;
+              })}
+            </div>
+
+            {/* Zonas sugeridas */}
+            {v.zonas_sugeridas?.length>0&&<div style={{background:"linear-gradient(135deg,#1a1a2a,#1a2a1a)",border:"2px solid #F5C842",borderRadius:"9px",padding:"10px",marginBottom:"6px"}}>
+              <div style={{fontSize:"9px",color:"#F5C842",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"6px",fontWeight:"bold"}}>💡 Zonas sugeridas para tu predio</div>
+              {v.zonas_sugeridas.map((z,i)=>(
+                <div key={i} style={{background:"rgba(245,200,66,.05)",border:"1px solid #3a3a1a",borderRadius:"6px",padding:"6px 8px",marginBottom:"4px"}}>
+                  <div style={{fontWeight:"bold",fontSize:"10px",color:"#F5C842",marginBottom:"1px"}}>{z.icono} {z.nombre}</div>
+                  <div style={{fontSize:"8.5px",color:"#c0c080",lineHeight:"1.5",marginBottom:"2px"}}>{z.razon}</div>
+                  <div style={{display:"flex",justifyContent:"space-between",fontSize:"8px",color:"#789060"}}>
+                    <span>📍 {z.ubicacion}</span><span style={{color:"#F5C842"}}>~${(z.inversion_mxn||0).toLocaleString()} MXN</span>
+                  </div>
+                </div>
+              ))}
+            </div>}
+
+            {/* KPIs */}
+            {v.kpis&&<div style={{background:"#1a2e1a",borderRadius:"8px",padding:"8px",marginBottom:"6px"}}>
+              <div style={{fontSize:"8px",color:"#789060",marginBottom:"5px",textTransform:"uppercase",letterSpacing:"1px"}}>📊 KPIs esperados</div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:"4px"}}>
+                {[["Ocupación",v.kpis.ocupacion],["Precio/noche",v.kpis.precio_noche],["Ingresos/año",v.kpis.ingresos_anuales],["Eventos/año",v.kpis.eventos_ano],["ROI",v.kpis.roi_estimado]].map(([l,val])=>(
+                  <div key={l} style={{background:"#0f1f0f",borderRadius:"5px",padding:"5px",textAlign:"center"}}>
+                    <div style={{fontSize:"10.5px",fontWeight:"bold",color:"#F5C842"}}>{val||"—"}</div>
+                    <div style={{fontSize:"7px",color:"#789060"}}>{l}</div>
+                  </div>
+                ))}
+              </div>
+            </div>}
+
+            {/* Fases */}
+            {v.fases?.length>0&&<div style={{background:"#1a2e1a",borderRadius:"8px",padding:"8px",marginBottom:"6px"}}>
+              <div style={{fontSize:"8px",color:"#789060",marginBottom:"4px",textTransform:"uppercase",letterSpacing:"1px"}}>Fases e inversión</div>
+              {v.fases.map((f,i)=>(
+                <div key={i} style={{display:"flex",gap:"6px",marginBottom:"4px",fontSize:"9.5px"}}>
+                  <span style={{background:"#F5C842",color:"#1a1a0a",borderRadius:"50%",width:"16px",height:"16px",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:"bold",fontSize:"7px",flexShrink:0}}>{f.fase}</span>
+                  <div style={{flex:1}}><span style={{color:"#c0d090",fontWeight:"bold"}}>{f.nombre}</span><span style={{color:"#789060"}}> · {f.duracion}</span>{f.descripcion&&<div style={{fontSize:"8px",color:"#6a8a60",marginTop:"1px"}}>{f.descripcion}</div>}</div>
+                  <span style={{color:"#F5C842",fontSize:"9px",flexShrink:0}}>${((f.inversion_mxn||0)/1e6).toFixed(1)}M</span>
+                </div>
+              ))}
+            </div>}
+
+            {v.consideraciones?.length>0&&<div style={{background:"#1a2e1a",borderRadius:"8px",padding:"8px",marginBottom:"9px"}}>
+              <div style={{fontSize:"8px",color:"#789060",marginBottom:"4px",textTransform:"uppercase"}}>Consideraciones</div>
+              {v.consideraciones.map((c,i)=><div key={i} style={{fontSize:"9px",color:"#a0b880",marginBottom:"3px",paddingLeft:"6px",borderLeft:"2px solid #3d5a2a"}}>• {c}</div>)}
+            </div>}
+
+            {/* Exports */}
+            <div style={{display:"flex",flexDirection:"column",gap:"5px"}}>
+              <button onClick={exportPDF} style={{width:"100%",background:"linear-gradient(135deg,#8B6914,#F5C842)",color:"#1a1a0a",border:"none",padding:"11px",borderRadius:"9px",fontSize:"12px",fontWeight:"bold",cursor:"pointer"}}>
+                📄 PDF Master Plan — Plano + Circuitos + KPIs
+              </button>
+              <button onClick={exportKML} style={{width:"100%",background:"linear-gradient(135deg,#1a3a6a,#2a6aaa)",color:"#fff",border:"none",padding:"9px",borderRadius:"9px",fontSize:"11px",fontWeight:"bold",cursor:"pointer"}}>
+                🌐 KML — Google Earth
+              </button>
+              <button onClick={doExportGPX} style={{width:"100%",background:"linear-gradient(135deg,#1a4a3a,#2a8a6a)",color:"#fff",border:"none",padding:"9px",borderRadius:"9px",fontSize:"11px",fontWeight:"bold",cursor:"pointer"}}>
+                🗺️ GPX — Recorrido GPS
+              </button>
+              <div style={{display:"flex",gap:"4px"}}>
+                <button onClick={doExportTreeCSV} disabled={!trees.length} style={{flex:1,background:trees.length?"#1a2a1a":"#111",color:trees.length?"#a0c060":"#3a4a3a",border:`1px solid ${trees.length?"#3a5a1a":"#1a2a1a"}`,padding:"7px",borderRadius:"7px",cursor:trees.length?"pointer":"not-allowed",fontSize:"9.5px",fontWeight:"bold"}}>🌳 CSV Árboles</button>
+                <button onClick={doExportPOICSV} disabled={!pois.length} style={{flex:1,background:pois.length?"#2a1a0a":"#111",color:pois.length?"#e0c060":"#3a3a2a",border:`1px solid ${pois.length?"#5a3a0a":"#1a2a1a"}`,padding:"7px",borderRadius:"7px",cursor:pois.length?"pointer":"not-allowed",fontSize:"9.5px",fontWeight:"bold"}}>📍 CSV POIs</button>
+                <button onClick={doExportPtsCSV} style={{flex:1,background:"#1a1a2a",color:"#a0a0e0",border:"1px solid #2a2a5a",padding:"7px",borderRadius:"7px",cursor:"pointer",fontSize:"9.5px",fontWeight:"bold"}}>📡 CSV GPS</button>
+              </div>
+              <div style={{fontSize:"8px",color:"#4a6a4a",textAlign:"center"}}>💾 {sessions.length} sesión(es) guardada(s)</div>
+            </div>
+          </div>;
+        })()}
+      </div>}
+
+      <div className="safe-bot" style={{height:"14px"}}/>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
